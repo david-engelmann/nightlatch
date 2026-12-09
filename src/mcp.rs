@@ -402,7 +402,11 @@ fn invoke_tool(
             reject_unknown_keys(map, &["state_path", "run_id"])?;
             let state_path = req_str(map, "state_path").map_err(|e| (-32602, e))?;
             let run_id = req_str(map, "run_id").map_err(|e| (-32602, e))?;
-            match cutoff(Path::new(state_path), &unlock, run_id, now) {
+            let path = Path::new(state_path);
+            if let Some(reason) = ensure_standing_regular_file(path) {
+                return Ok(tool_err(reason));
+            }
+            match cutoff(path, &unlock, run_id, now) {
                 Ok(ended) => tool_ok(json!({
                     "run_id": run_id,
                     "grants_ended": ended,

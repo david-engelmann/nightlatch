@@ -40,5 +40,5 @@ When running through `nightlatch mcp`, five strictly non-secret tools are expose
 - `nightlatch_doctor` checks keychain availability, `0600` permissions, and `nightlatch-envelope/1` header fields.
 - `nightlatch_status` returns the non-secret `StoreStatus` summary of credentials, grants, and audit count.
 - `nightlatch_list_grants` lists grant metadata filtered by optional `run_id` and `status`.
-- `nightlatch_explain` evaluates `grant_id`, `token`, or `scope` eligibility without echoing secrets or token hashes.
+- `nightlatch_explain` evaluates `grant_id` and `scope` eligibility without echoing secrets or token hashes (`--token` remains local CLI only).
 - `nightlatch_cutoff` ends every live grant tagged with `run_id`.

@@ -2,9 +2,10 @@
 """Claude Code PreToolUse hook guarding nightlatch vault files and secret env leakage.
 
 Reads a JSON hook payload on stdin, fails closed (exit 2) on invalid JSON or
-non-object payloads, and denies tool calls that attempt to read/modify raw
-vault files, inspect NIGHTLATCH_* secret environment variables, or invoke
-bare `nightlatch ... redeem` outside `examples/redeem_wrapper.py`.
+non-object payloads, inspects shell command segments independently, and denies
+tool calls that attempt to read/modify raw vault files, inspect NIGHTLATCH_*
+secret environment variables, or invoke bare `nightlatch ... redeem` outside
+`examples/redeem_wrapper.py`.
 """
 
 from __future__ import annotations
@@ -14,11 +15,16 @@ import re
 import sys
 
 PROTECTED_ENV_RE = re.compile(r"\bNIGHTLATCH_(TOKEN|PASSPHRASE|NEW_PASSPHRASE)\b")
-BARE_REDEEM_RE = re.compile(r"(^|[;&|\s])nightlatch\b[^;&|\n]*\bredeem\b")
+BARE_REDEEM_RE = re.compile(r"(^|\s)(?:\S*/)?nightlatch\b[^;&|\n]*\bredeem\b")
 VAULT_FILE_RE = re.compile(r"(vault\.json|\.nightlatch|nightlatch-envelope)", re.IGNORECASE)
 SAFE_READONLY_CMD_RE = re.compile(
-    r"\bnightlatch\b[^;&|\n]*\b(doctor|explain|status|cutoff|audit|grant|mcp|mcp-config|completions)\b"
+    r"^\s*(?:\S*/)?nightlatch\b[^#\n]*\b(doctor|explain|status|cutoff|audit|grant|mcp|mcp-config|completions)\b"
 )
+SAFE_WRAPPER_SEG_RE = re.compile(
+    r"^\s*(?:(?:NIGHTLATCH_(?:TOKEN|PASSPHRASE|NEW_PASSPHRASE)=\S+\s+)*)"
+    r"python3?\s+(?:\S*/)?examples/redeem_wrapper\.py\b"
+)
+SEGMENT_SPLIT_RE = re.compile(r"\s*(?:&&|\|\||[;|\n])\s*")
 
 
 def deny(reason: str) -> int:
@@ -31,6 +37,20 @@ def deny(reason: str) -> int:
     }
     sys.stdout.write(json.dumps(payload) + "\n")
     return 0
+
+
+def _strip_shell_comment(segment: str) -> str:
+    # Strip trailing unquoted `# ...` so comment spoofs cannot whitelist a command.
+    in_single = False
+    in_double = False
+    for idx, ch in enumerate(segment):
+        if ch == "'" and not in_double:
+            in_single = not in_single
+        elif ch == '"' and not in_single:
+            in_double = not in_double
+        elif ch == "#" and not in_single and not in_double and (idx == 0 or segment[idx - 1].isspace()):
+            return segment[:idx].strip()
+    return segment.strip()
 
 
 def evaluate_hook_event(event: object) -> str | None:
@@ -57,13 +77,18 @@ def evaluate_hook_event(event: object) -> str | None:
         return None
 
     if tool_name == "Bash":
-        command = str(tool_input.get("command") or "")
-        if PROTECTED_ENV_RE.search(command) and "redeem_wrapper.py" not in command:
-            return "exposing NIGHTLATCH_TOKEN or passphrase environment variables in shell output is blocked"
-        if BARE_REDEEM_RE.search(command) and "redeem_wrapper.py" not in command:
-            return "bare nightlatch redeem in agent shell is blocked; use examples/redeem_wrapper.py for zero-leak injection"
-        if VAULT_FILE_RE.search(command) and not SAFE_READONLY_CMD_RE.search(command):
-            return "direct shell access to raw nightlatch vault files is blocked; use nightlatch doctor, explain, or redeem_wrapper.py"
+        command = str(event.get("tool_input", {}).get("command") or "")
+        for raw_seg in SEGMENT_SPLIT_RE.split(command):
+            seg = _strip_shell_comment(raw_seg)
+            if not seg:
+                continue
+            is_wrapper = bool(SAFE_WRAPPER_SEG_RE.match(seg))
+            if PROTECTED_ENV_RE.search(seg) and not is_wrapper:
+                return "exposing NIGHTLATCH_TOKEN or passphrase environment variables in shell output is blocked"
+            if BARE_REDEEM_RE.search(seg) and not is_wrapper:
+                return "bare nightlatch redeem in agent shell is blocked; use examples/redeem_wrapper.py for zero-leak injection"
+            if VAULT_FILE_RE.search(seg) and not is_wrapper and not SAFE_READONLY_CMD_RE.match(seg):
+                return "direct shell access to raw nightlatch vault files is blocked; use nightlatch doctor, explain, or redeem_wrapper.py"
 
     return None
 

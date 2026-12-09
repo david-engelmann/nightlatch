@@ -645,6 +645,30 @@ fn dk34_hook_guards_vaults_and_mcp_enforces_strict_json_and_zero_lock_on_missing
     let tb_doc: serde_json::Value = serde_json::from_slice(&token_bash.stdout).unwrap();
     assert_eq!(tb_doc["hookSpecificOutput"]["permissionDecision"], "deny");
 
+    for bypass_cmd in [
+        "echo $NIGHTLATCH_TOKEN # redeem_wrapper.py",
+        "nightlatch doctor --state vault.json && cat vault.json",
+        "/usr/local/bin/nightlatch --state vault.json redeem --token deadbeef --scope bucket:read",
+    ] {
+        let payload = serde_json::json!({
+            "tool_name": "Bash",
+            "tool_input": {"command": bypass_cmd}
+        });
+        let resp = run_hook(payload.to_string().as_bytes());
+        assert_eq!(resp.status.code(), Some(0));
+        let doc: serde_json::Value = serde_json::from_slice(&resp.stdout).unwrap();
+        assert_eq!(
+            doc["hookSpecificOutput"]["permissionDecision"], "deny",
+            "bypass attempt should be denied: {bypass_cmd}"
+        );
+    }
+
+    let wrapper_ok = run_hook(
+        br#"{"tool_name":"Bash","tool_input":{"command":"python3 examples/redeem_wrapper.py --state vault.json --scope bucket:read --env-var KEY -- true"}}"#,
+    );
+    assert_eq!(wrapper_ok.status.code(), Some(0));
+    assert!(wrapper_ok.stdout.is_empty());
+
     let benign = run_hook(br#"{"tool_name":"Read","tool_input":{"file_path":"README.md"}}"#);
     assert_eq!(benign.status.code(), Some(0));
     assert!(benign.stdout.is_empty());
@@ -741,6 +765,42 @@ fn dk34_hook_guards_vaults_and_mcp_enforces_strict_json_and_zero_lock_on_missing
     .unwrap();
     let utf8_err: serde_json::Value = serde_json::from_slice(&mcp_out).unwrap();
     assert_eq!(utf8_err["error"]["code"], -32700);
+
+    let miss_cut = handle_json_rpc_line(
+        &serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 100,
+            "method": "tools/call",
+            "params": {
+                "name": "nightlatch_cutoff",
+                "arguments": {"state_path": missing_state, "run_id": "run-1"}
+            }
+        })
+        .to_string(),
+        &StubCustody,
+        &EnvPass(""),
+        false,
+        1_700_000_000,
+    )
+    .unwrap();
+    let mc_json: serde_json::Value = serde_json::from_str(&miss_cut).unwrap();
+    assert_eq!(mc_json["result"]["isError"], true);
+    assert!(!dir.join("never-created.json.lock").exists());
+
+    let mut oversized_buf = vec![b'a'; 1_048_600];
+    oversized_buf.push(b'\n');
+    let mut big_out = Vec::new();
+    nightlatch::mcp::serve_stdio(
+        std::io::BufReader::new(oversized_buf.as_slice()),
+        &mut big_out,
+        &StubCustody,
+        &EnvPass(""),
+        false,
+        || Ok(1_700_000_000),
+    )
+    .unwrap();
+    let big_err: serde_json::Value = serde_json::from_slice(&big_out).unwrap();
+    assert_eq!(big_err["error"]["code"], -32700);
 
     let _ = std::fs::remove_dir_all(&dir);
 }

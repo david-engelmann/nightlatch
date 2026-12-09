@@ -81,8 +81,8 @@ TOKEN=$(nightlatch --state demo.json grant \
 
 nightlatch explain --state demo.json --token "$TOKEN" --scope bucket:read --pretty
 
-curl -fsSLO https://raw.githubusercontent.com/david-engelmann/nightlatch/v0.4.0/examples/redeem_wrapper.py
-NIGHTLATCH_TOKEN="$TOKEN" python3 redeem_wrapper.py \
+git clone https://github.com/david-engelmann/nightlatch.git && cd nightlatch
+NIGHTLATCH_TOKEN="$TOKEN" python3 examples/redeem_wrapper.py \
   --state demo.json --scope bucket:read --env-var DEMO_API_KEY \
   -- /bin/sh -c 'test -n "$DEMO_API_KEY"'
 
