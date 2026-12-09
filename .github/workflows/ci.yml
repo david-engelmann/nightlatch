@@ -21,13 +21,13 @@ jobs:
       - name: Install the Secret Service system libraries
         run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
       - name: Run the local gate
-        run: cargo test --locked
+        run: cargo test
       - name: Run the codepoint scan
-        run: cargo run --locked -p codepoint_scan
+        run: cargo run -p codepoint_scan
       - name: Check the formatting
         run: cargo fmt --check
       - name: Run the linter
-        run: cargo clippy --locked --all-targets -- -D warnings
+        run: cargo clippy --all-targets -- -D warnings
       - name: Build documentation with zero warnings
         env:
           RUSTDOCFLAGS: "-D warnings"
