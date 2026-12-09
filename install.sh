@@ -4,7 +4,7 @@ set -eu
 
 REPO="david-engelmann/nightlatch"
 BIN_NAME="nightlatch"
-VERSION="v0.3.0"
+VERSION="v0.4.0"
 BASE_URL=""
 BIN_DIR=""
 TARGET_OVERRIDE=""
@@ -14,7 +14,7 @@ usage() {
 Usage: install.sh [options]
 
 Options:
-  --version TAG     Release tag to install (default: v0.3.0)
+  --version TAG     Release tag to install (default: v0.4.0)
   --bin-dir DIR     Destination directory for binary (default: ~/.cargo/bin)
   --base-url URL    Override release download base URL (for offline or mirror testing)
   --target TRIPLE   Override target triple detection
@@ -93,11 +93,7 @@ esac
       exit 1
       ;;
   esac
-  if [ "$target_os" = "apple-darwin" ] && [ "$target_arch" = "x86_64" ]; then
-  echo "error: prebuilt macOS archives target aarch64-apple-darwin; build from source with cargo install nightlatch" >&2
-  exit 1
-fi
-TARGET="${target_arch}-${target_os}"
+  TARGET="${target_arch}-${target_os}"
 fi
 
 if [ -z "$BASE_URL" ]; then

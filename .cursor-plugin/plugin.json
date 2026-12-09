@@ -1,0 +1,22 @@
+{
+  "name": "nightlatch",
+  "displayName": "nightlatch",
+  "version": "0.4.0",
+  "description": "Zero-secret capability broker inspector and run cutoff MCP server for nightlatch-envelope/1 credential vaults.",
+  "author": {
+    "name": "david-engelmann"
+  },
+  "homepage": "https://david-engelmann.github.io/nightlatch/",
+  "repository": "https://github.com/david-engelmann/nightlatch",
+  "license": "MIT",
+  "logo": "./docs/media/icon.png",
+  "keywords": ["agents", "secrets", "capability", "security", "mcp"],
+  "category": "security",
+  "skills": "./skills/",
+  "mcpServers": {
+    "nightlatch": {
+      "command": "nightlatch",
+      "args": ["mcp"]
+    }
+  }
+}

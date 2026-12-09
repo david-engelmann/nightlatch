@@ -279,18 +279,7 @@ impl Options {
 }
 
 fn parse_scope(text: &str) -> Result<Scope, Error> {
-    let mut parts = text.split(':');
-    let resource = parts.next().unwrap_or_default();
-    let action = parts.next().unwrap_or_default();
-    if resource.is_empty() || action.is_empty() || parts.next().is_some() {
-        return Err(caller(
-            "a scope is stated as one resource and one action joined by a colon",
-        ));
-    }
-    Ok(Scope {
-        resource: resource.to_string(),
-        action: action.to_string(),
-    })
+    Scope::parse(text)
 }
 
 /// The scopes one command names, collected and parsed.
@@ -325,16 +314,16 @@ fn read_value_file(path: &str) -> Result<String, Error> {
 fn completions_script(shell: &str) -> Option<&'static str> {
     match shell {
         "bash" => Some(
-            "_nightlatch_completions() {\n    local cur prev\n    cur=\"${COMP_WORDS[COMP_CWORD]}\"\n    prev=\"${COMP_WORDS[COMP_CWORD-1]}\"\n    if [[ ${COMP_CWORD} -eq 1 ]]; then\n        COMPREPLY=( $(compgen -W \"enroll retire rotate replace grant redeem revoke cutoff audit status rekey completions -h --help -V --version --state --route\" -- \"${cur}\") )\n        return 0\n    fi\n    if [[ \"${prev}\" == \"completions\" ]]; then\n        COMPREPLY=( $(compgen -W \"bash zsh fish powershell\" -- \"${cur}\") )\n        return 0\n    fi\n    COMPREPLY=( $(compgen -W \"enroll retire rotate replace grant redeem revoke cutoff audit status rekey completions -h --help -V --version --state --route\" -- \"${cur}\") )\n}\ncomplete -F _nightlatch_completions nightlatch\n",
+            "_nightlatch_completions() {\n    local cur prev\n    cur=\"${COMP_WORDS[COMP_CWORD]}\"\n    prev=\"${COMP_WORDS[COMP_CWORD-1]}\"\n    if [[ ${COMP_CWORD} -eq 1 ]]; then\n        COMPREPLY=( $(compgen -W \"enroll retire rotate replace grant redeem revoke cutoff audit status rekey doctor explain mcp mcp-config completions -h --help -V --version --state --route\" -- \"${cur}\") )\n        return 0\n    fi\n    if [[ \"${prev}\" == \"completions\" ]]; then\n        COMPREPLY=( $(compgen -W \"bash zsh fish powershell\" -- \"${cur}\") )\n        return 0\n    fi\n    if [[ \"${prev}\" == \"mcp-config\" ]]; then\n        COMPREPLY=( $(compgen -W \"claude-code codex cursor\" -- \"${cur}\") )\n        return 0\n    fi\n    COMPREPLY=( $(compgen -W \"enroll retire rotate replace grant redeem revoke cutoff audit status rekey doctor explain mcp mcp-config completions -h --help -V --version --state --route\" -- \"${cur}\") )\n}\ncomplete -F _nightlatch_completions nightlatch\n",
         ),
         "zsh" => Some(
-            "#compdef nightlatch\n_nightlatch() {\n    local -a subcommands\n    subcommands=('enroll' 'retire' 'rotate' 'replace' 'grant' 'redeem' 'revoke' 'cutoff' 'audit' 'status' 'rekey' 'completions')\n    if (( CURRENT == 2 )); then\n        _describe 'command' subcommands\n    elif [[ ${words[2]} == completions ]]; then\n        compadd bash zsh fish powershell\n    else\n        _files\n    fi\n}\ncompdef _nightlatch nightlatch\n",
+            "#compdef nightlatch\n_nightlatch() {\n    local -a subcommands\n    subcommands=('enroll' 'retire' 'rotate' 'replace' 'grant' 'redeem' 'revoke' 'cutoff' 'audit' 'status' 'rekey' 'doctor' 'explain' 'mcp' 'mcp-config' 'completions')\n    if (( CURRENT == 2 )); then\n        _describe 'command' subcommands\n    elif [[ ${words[2]} == completions ]]; then\n        compadd bash zsh fish powershell\n    elif [[ ${words[2]} == mcp-config ]]; then\n        compadd claude-code codex cursor\n    else\n        _files\n    fi\n}\ncompdef _nightlatch nightlatch\n",
         ),
         "fish" => Some(
-            "complete -c nightlatch -n '__fish_use_subcommand' -a 'enroll'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'retire'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'rotate'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'replace'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'grant'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'redeem'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'revoke'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'cutoff'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'audit'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'status'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'rekey'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'completions'\ncomplete -c nightlatch -n '__fish_seen_subcommand_from completions' -a 'bash zsh fish powershell'\n",
+            "complete -c nightlatch -n '__fish_use_subcommand' -a 'enroll'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'retire'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'rotate'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'replace'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'grant'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'redeem'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'revoke'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'cutoff'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'audit'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'status'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'rekey'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'doctor'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'explain'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'mcp'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'mcp-config'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'completions'\ncomplete -c nightlatch -n '__fish_seen_subcommand_from completions' -a 'bash zsh fish powershell'\ncomplete -c nightlatch -n '__fish_seen_subcommand_from mcp-config' -a 'claude-code codex cursor'\n",
         ),
         "powershell" => Some(
-            "Register-ArgumentCompleter -Native -CommandName nightlatch -ScriptBlock {\n    param($wordToComplete, $commandAst, $cursorPosition)\n    $items = @('enroll', 'retire', 'rotate', 'replace', 'grant', 'redeem', 'revoke', 'cutoff', 'audit', 'status', 'rekey', 'completions', '-h', '--help', '-V', '--version', '--state', '--route', 'bash', 'zsh', 'fish', 'powershell')\n    $items | Where-Object { $_ -like \"$wordToComplete*\" } | ForEach-Object {\n        [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)\n    }\n}\n",
+            "Register-ArgumentCompleter -Native -CommandName nightlatch -ScriptBlock {\n    param($wordToComplete, $commandAst, $cursorPosition)\n    $items = @('enroll', 'retire', 'rotate', 'replace', 'grant', 'redeem', 'revoke', 'cutoff', 'audit', 'status', 'rekey', 'doctor', 'explain', 'mcp', 'mcp-config', 'completions', '-h', '--help', '-V', '--version', '--state', '--route', 'bash', 'zsh', 'fish', 'powershell', 'claude-code', 'codex', 'cursor')\n    $items | Where-Object { $_ -like \"$wordToComplete*\" } | ForEach-Object {\n        [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)\n    }\n}\n",
         ),
         _ => None,
     }
@@ -342,7 +331,209 @@ fn completions_script(shell: &str) -> Option<&'static str> {
 
 const COMPLETIONS_USAGE: &str =
     "usage, nightlatch completions with one of bash, zsh, fish, powershell";
+const DOCTOR_USAGE: &str = "usage, nightlatch doctor with optional --state PATH and --json";
+const EXPLAIN_USAGE: &str =
+    "usage, nightlatch explain --state PATH with optional --token, --grant-id, --scope, and --pretty";
+const MCP_CONFIG_USAGE: &str =
+    "usage, nightlatch mcp-config with one of claude-code, codex, cursor";
 const USAGE_TEXT: &str = "usage, nightlatch --state PATH with an optional --route keychain or passphrase and then one of enroll, retire, rotate, replace, grant, redeem, revoke, cutoff, audit, status, rekey";
+
+struct EnvOnlyPassphrase {
+    from_env: Option<Zeroizing<Vec<u8>>>,
+}
+
+impl EnvOnlyPassphrase {
+    fn from_env_var(var_name: &str) -> Self {
+        let from_env = std::env::var_os(var_name).map(|val| {
+            #[cfg(unix)]
+            {
+                use std::os::unix::ffi::OsStringExt;
+                Zeroizing::new(val.into_vec())
+            }
+            #[cfg(not(unix))]
+            {
+                Zeroizing::new(val.to_string_lossy().as_bytes().to_vec())
+            }
+        });
+        Self { from_env }
+    }
+}
+
+impl PassphraseSource for EnvOnlyPassphrase {
+    fn passphrase(&self) -> Option<Zeroizing<Vec<u8>>> {
+        self.from_env
+            .as_ref()
+            .map(|value| Zeroizing::new((**value).clone()))
+    }
+}
+
+fn parse_route_value(value: &str) -> Result<Route, Error> {
+    match value {
+        "keychain" => Ok(Route::Keychain),
+        "passphrase" => Ok(Route::Passphrase),
+        _ => Err(caller("the custody route is keychain or passphrase")),
+    }
+}
+
+fn format_json<T: serde::Serialize>(value: &T, pretty: bool) -> Result<String, Error> {
+    let rendered = if pretty {
+        serde_json::to_string_pretty(value)
+    } else {
+        serde_json::to_string(value)
+    }
+    .map_err(|err| caller(&format!("failed to serialize output, {err}")))?;
+    Ok(format!("{rendered}\n"))
+}
+
+fn run_doctor_command(default_state: Option<&Path>, rest: &[String]) -> Result<String, Error> {
+    let mut state: Option<PathBuf> = default_state.map(Path::to_path_buf);
+    let mut json_flag = false;
+    let mut index = 0usize;
+    while index < rest.len() {
+        match rest[index].as_str() {
+            "-h" | "--help" if rest.len() == 1 && default_state.is_none() => {
+                return Ok(format!("{DOCTOR_USAGE}\n"));
+            }
+            "--json" if !json_flag => {
+                json_flag = true;
+                index += 1;
+            }
+            "--state" if default_state.is_none() && state.is_none() => {
+                let value = rest.get(index + 1).ok_or_else(missing_option_value)?;
+                if matches!(value.as_str(), "--json" | "--state" | "--route") {
+                    return Err(missing_option_value());
+                }
+                state = Some(PathBuf::from(value));
+                index += 2;
+            }
+            _ => {
+                return Err(caller(
+                    "an argument the command does not offer stands in the call",
+                ))
+            }
+        }
+    }
+    let backend = platform_backend();
+    let passphrase_env_set = std::env::var_os("NIGHTLATCH_PASSPHRASE").is_some();
+    let report = nightlatch::doctor(state.as_deref(), &*backend, passphrase_env_set)?;
+    format_json(&report, !json_flag)
+}
+
+fn run_explain_command(
+    default_state: Option<&Path>,
+    default_route: Option<Route>,
+    rest: &[String],
+) -> Result<String, Error> {
+    let mut state: Option<PathBuf> = default_state.map(Path::to_path_buf);
+    let mut route: Option<Route> = default_route;
+    let mut token: Option<String> = None;
+    let mut grant_id: Option<String> = None;
+    let mut scope: Option<String> = None;
+    let mut pretty = false;
+    let mut index = 0usize;
+    while index < rest.len() {
+        match rest[index].as_str() {
+            "-h" | "--help" if rest.len() == 1 && default_state.is_none() => {
+                return Ok(format!("{EXPLAIN_USAGE}\n"));
+            }
+            "--pretty" if !pretty => {
+                pretty = true;
+                index += 1;
+            }
+            "--state" if default_state.is_none() && state.is_none() => {
+                let value = rest.get(index + 1).ok_or_else(missing_option_value)?;
+                if matches!(
+                    value.as_str(),
+                    "--state" | "--route" | "--token" | "--grant-id" | "--scope" | "--pretty"
+                ) {
+                    return Err(missing_option_value());
+                }
+                state = Some(PathBuf::from(value));
+                index += 2;
+            }
+            "--route" if default_state.is_none() && route.is_none() => {
+                let value = rest.get(index + 1).ok_or_else(missing_option_value)?;
+                route = Some(parse_route_value(value)?);
+                index += 2;
+            }
+            "--token" if token.is_none() => {
+                let value = rest.get(index + 1).ok_or_else(missing_option_value)?;
+                if matches!(
+                    value.as_str(),
+                    "--state" | "--route" | "--token" | "--grant-id" | "--scope" | "--pretty"
+                ) {
+                    return Err(missing_option_value());
+                }
+                token = Some(value.clone());
+                index += 2;
+            }
+            "--grant-id" if grant_id.is_none() => {
+                let value = rest.get(index + 1).ok_or_else(missing_option_value)?;
+                if matches!(
+                    value.as_str(),
+                    "--state" | "--route" | "--token" | "--grant-id" | "--scope" | "--pretty"
+                ) {
+                    return Err(missing_option_value());
+                }
+                grant_id = Some(value.clone());
+                index += 2;
+            }
+            "--scope" if scope.is_none() => {
+                let value = rest.get(index + 1).ok_or_else(missing_option_value)?;
+                if matches!(
+                    value.as_str(),
+                    "--state" | "--route" | "--token" | "--grant-id" | "--scope" | "--pretty"
+                ) {
+                    return Err(missing_option_value());
+                }
+                scope = Some(value.clone());
+                index += 2;
+            }
+            _ => {
+                return Err(caller(
+                    "an argument the command does not offer stands in the call",
+                ))
+            }
+        }
+    }
+    let state_path = state.ok_or_else(|| caller(EXPLAIN_USAGE))?;
+    let parsed_scope = match scope {
+        Some(text) => Some(parse_scope(&text)?),
+        None => None,
+    };
+    let now = now_seconds()?;
+    let backend = platform_backend();
+    let passphrase = CliPassphrase::from_env_var("NIGHTLATCH_PASSPHRASE", "passphrase: ");
+    let unlock = Unlock {
+        route,
+        custody: &*backend,
+        passphrase: &passphrase,
+    };
+    let report = nightlatch::explain(
+        &state_path,
+        &unlock,
+        token.as_deref(),
+        grant_id.as_deref(),
+        parsed_scope.as_ref(),
+        now,
+    )?;
+    format_json(&report, pretty)
+}
+
+fn run_mcp_config(client: &str) -> Result<String, Error> {
+    let payload = match client {
+        "claude-code" | "codex" | "cursor" => serde_json::json!({
+            "mcpServers": {
+                "nightlatch": {
+                    "command": "nightlatch",
+                    "args": ["mcp"]
+                }
+            }
+        }),
+        _ => return Err(caller(MCP_CONFIG_USAGE)),
+    };
+    format_json(&payload, true)
+}
 
 fn run(args: &[String]) -> Result<String, Error> {
     if args.len() == 1 {
@@ -352,14 +543,50 @@ fn run(args: &[String]) -> Result<String, Error> {
             _ => {}
         }
     }
-    if args.first().map(String::as_str) == Some("completions") {
-        return match args.get(1).map(String::as_str) {
-            Some("-h" | "--help") if args.len() == 2 => Ok(format!("{COMPLETIONS_USAGE}\n")),
-            Some(shell) if args.len() == 2 => completions_script(shell)
-                .map(str::to_string)
-                .ok_or_else(|| caller("the completions shell is bash, zsh, fish, or powershell")),
-            _ => Err(caller(COMPLETIONS_USAGE)),
-        };
+    match args.first().map(String::as_str) {
+        Some("completions") => {
+            return match args.get(1).map(String::as_str) {
+                Some("-h" | "--help") if args.len() == 2 => Ok(format!("{COMPLETIONS_USAGE}\n")),
+                Some(shell) if args.len() == 2 => completions_script(shell)
+                    .map(str::to_string)
+                    .ok_or_else(|| {
+                        caller("the completions shell is bash, zsh, fish, or powershell")
+                    }),
+                _ => Err(caller(COMPLETIONS_USAGE)),
+            };
+        }
+        Some("doctor") => return run_doctor_command(None, &args[1..]),
+        Some("explain") => return run_explain_command(None, None, &args[1..]),
+        Some("mcp") => {
+            if args.len() == 2 && matches!(args[1].as_str(), "-h" | "--help") {
+                return Ok("usage, nightlatch mcp serves JSON-RPC 2.0 over stdio\n".to_string());
+            }
+            if args.len() != 1 {
+                return Err(caller("usage, nightlatch mcp takes no extra arguments"));
+            }
+            let backend = platform_backend();
+            let passphrase = EnvOnlyPassphrase::from_env_var("NIGHTLATCH_PASSPHRASE");
+            let env_set = std::env::var_os("NIGHTLATCH_PASSPHRASE").is_some();
+            let stdin = std::io::stdin();
+            let stdout = std::io::stdout();
+            nightlatch::mcp::serve_stdio(
+                stdin.lock(),
+                stdout.lock(),
+                &*backend,
+                &passphrase,
+                env_set,
+                now_seconds,
+            )?;
+            return Ok(String::new());
+        }
+        Some("mcp-config") => {
+            return match args.get(1).map(String::as_str) {
+                Some("-h" | "--help") if args.len() == 2 => Ok(format!("{MCP_CONFIG_USAGE}\n")),
+                Some(client) if args.len() == 2 => run_mcp_config(client),
+                _ => Err(caller(MCP_CONFIG_USAGE)),
+            };
+        }
+        _ => {}
     }
     if args.len() < 3 || args[0] != "--state" {
         return Err(caller(USAGE_TEXT));
@@ -369,11 +596,7 @@ fn run(args: &[String]) -> Result<String, Error> {
     let mut route = None;
     if args.get(index).map(String::as_str) == Some("--route") {
         let value = args.get(index + 1).ok_or_else(missing_option_value)?;
-        route = Some(match value.as_str() {
-            "keychain" => Route::Keychain,
-            "passphrase" => Route::Passphrase,
-            _ => return Err(caller("the custody route is keychain or passphrase")),
-        });
+        route = Some(parse_route_value(value)?);
         index += 2;
     }
     let command = args
@@ -539,6 +762,13 @@ fn run(args: &[String]) -> Result<String, Error> {
                 })
             ))
         }
+        "doctor" => {
+            if route.is_some() {
+                return Err(caller("doctor does not accept --route"));
+            }
+            run_doctor_command(Some(&state), rest)
+        }
+        "explain" => run_explain_command(Some(&state), route, rest),
         _ => Err(unknown_command()),
     }
 }

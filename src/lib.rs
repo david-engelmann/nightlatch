@@ -27,6 +27,10 @@ use envelope::{Header, Kdf, Sealed};
 
 pub mod custody;
 pub mod envelope;
+pub mod inspect;
+pub mod mcp;
+
+pub use inspect::{doctor, explain, DoctorReport, ExplainReport, KdfSummary};
 
 use zeroize::Zeroize;
 pub use zeroize::Zeroizing;
@@ -198,6 +202,24 @@ pub struct Scope {
     pub resource: String,
     /// The action the scope allows on the resource, such as read.
     pub action: String,
+}
+
+impl Scope {
+    /// Parse `resource:action` joined by a single colon, rejecting empty parts.
+    pub fn parse(text: &str) -> Result<Scope, Error> {
+        let mut parts = text.split(':');
+        let resource = parts.next().unwrap_or_default();
+        let action = parts.next().unwrap_or_default();
+        if resource.is_empty() || action.is_empty() || parts.next().is_some() {
+            return Err(Error::Caller(
+                "a scope is stated as one resource and one action joined by a colon".to_string(),
+            ));
+        }
+        Ok(Scope {
+            resource: resource.to_string(),
+            action: action.to_string(),
+        })
+    }
 }
 
 /// What a successful grant hands back, exactly once.
@@ -977,24 +999,29 @@ fn acquire_lock(state_path: &Path) -> Result<File, Error> {
     ))
 }
 
+pub(crate) fn check_state_permissions(metadata: &std::fs::Metadata) -> Result<(), Error> {
+    #[cfg(unix)]
+    {
+        let mode = metadata.mode() & 0o777;
+        if mode & 0o077 != 0 {
+            return Err(Error::Permission(format!(
+                "the state file mode {mode:o} grants group or other access, and the broker refuses to operate on it"
+            )));
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = metadata;
+    }
+    Ok(())
+}
+
 impl<'a> Session<'a> {
     fn open(state_path: &Path, unlock: &'a Unlock<'a>, now: i64) -> Result<Session<'a>, Error> {
         let lock = acquire_lock(state_path)?;
         match std::fs::metadata(state_path) {
             Ok(metadata) => {
-                #[cfg(unix)]
-                {
-                    let mode = metadata.mode() & 0o777;
-                    if mode & 0o077 != 0 {
-                        return Err(Error::Permission(format!(
-                            "the state file mode {mode:o} grants group or other access, and the broker refuses to operate on it"
-                        )));
-                    }
-                }
-                #[cfg(not(unix))]
-                {
-                    let _ = metadata;
-                }
+                check_state_permissions(&metadata)?;
                 let text = Zeroizing::new(std::fs::read_to_string(state_path).map_err(|err| {
                     if err.kind() == std::io::ErrorKind::InvalidData {
                         Error::Corrupt("the state file is not valid UTF-8 text".to_string())
@@ -1853,22 +1880,13 @@ pub fn audit(state_path: &Path, unlock: &Unlock, now: i64) -> Result<Vec<AuditEn
     Ok(session.state.audit.clone())
 }
 
-/// Read the non-secret standing summary of a store, DK-28.
-///
-/// A missing store refuses without creating a state file, a standing
-/// plaintext store is adopted when a custody route is supplied, and
-/// an already sealed store is left byte for byte untouched on disk.
-pub fn status(state_path: &Path, unlock: &Unlock, now: i64) -> Result<StoreStatus, Error> {
-    check_instant(now)?;
-    let session = Session::open(state_path, unlock, now)?;
-    if !session.exists {
-        return Err(Error::Refusal(
-            "status refused, no store stands at that path".to_string(),
-        ));
-    }
-    let (route, store) = session.sealed_route_store()?;
-    let credentials = session
-        .state
+pub(crate) fn build_store_status(
+    route: Route,
+    store: String,
+    state: &State,
+    now: i64,
+) -> StoreStatus {
+    let credentials = state
         .credentials
         .iter()
         .map(|credential| CredentialSummary {
@@ -1878,8 +1896,7 @@ pub fn status(state_path: &Path, unlock: &Unlock, now: i64) -> Result<StoreStatu
             incarnation: credential.incarnation,
         })
         .collect();
-    let grants = session
-        .state
+    let grants = state
         .grants
         .iter()
         .map(|grant| {
@@ -1905,13 +1922,30 @@ pub fn status(state_path: &Path, unlock: &Unlock, now: i64) -> Result<StoreStatu
             }
         })
         .collect();
-    Ok(StoreStatus {
+    StoreStatus {
         route,
         store,
         credentials,
         grants,
-        audit_entries: session.state.audit.len(),
-    })
+        audit_entries: state.audit.len(),
+    }
+}
+
+/// Read the non-secret standing summary of a store, DK-28.
+///
+/// A missing store refuses without creating a state file, a standing
+/// plaintext store is adopted when a custody route is supplied, and
+/// an already sealed store is left byte for byte untouched on disk.
+pub fn status(state_path: &Path, unlock: &Unlock, now: i64) -> Result<StoreStatus, Error> {
+    check_instant(now)?;
+    let session = Session::open(state_path, unlock, now)?;
+    if !session.exists {
+        return Err(Error::Refusal(
+            "status refused, no store stands at that path".to_string(),
+        ));
+    }
+    let (route, store) = session.sealed_route_store()?;
+    Ok(build_store_status(route, store, &session.state, now))
 }
 
 /// Rekey a standing sealed store onto a fresh key or custody route, DK-28.

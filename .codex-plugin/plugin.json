@@ -1,0 +1,39 @@
+{
+  "name": "nightlatch",
+  "version": "0.4.0",
+  "description": "Zero-secret capability broker inspector and run cutoff MCP server for nightlatch-envelope/1 credential vaults.",
+  "author": {
+    "name": "david-engelmann",
+    "url": "https://github.com/david-engelmann"
+  },
+  "homepage": "https://david-engelmann.github.io/nightlatch/",
+  "repository": "https://github.com/david-engelmann/nightlatch",
+  "license": "MIT",
+  "keywords": ["agents", "secrets", "capability", "security", "mcp"],
+  "skills": "./skills/",
+  "mcpServers": {
+    "nightlatch": {
+      "command": "nightlatch",
+      "args": ["mcp"]
+    }
+  },
+  "interface": {
+    "displayName": "nightlatch",
+    "shortDescription": "Vault health doctor, grant inspection, and emergency run cutoff",
+    "longDescription": "Zero-secret capability broker inspector and run cutoff MCP server for nightlatch-envelope/1 credential vaults backed by OS Keychain or Argon2id custody.",
+    "developerName": "david-engelmann",
+    "category": "Security",
+    "capabilities": ["Read"],
+    "websiteURL": "https://david-engelmann.github.io/nightlatch/",
+    "privacyPolicyURL": "https://david-engelmann.github.io/nightlatch/security.html",
+    "termsOfServiceURL": "https://david-engelmann.github.io/nightlatch/security.html#operational-boundaries",
+    "defaultPrompt": [
+      "Check nightlatch vault health and Unix 0600 permissions",
+      "Explain why a grant token or grant id is live, expired, or revoked",
+      "List active grants for a run or execute an emergency run cutoff"
+    ],
+    "composerIcon": "./docs/media/icon.png",
+    "logo": "./docs/media/icon.png",
+    "screenshots": ["./docs/assets/social-card.png"]
+  }
+}
