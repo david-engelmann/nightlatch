@@ -43,11 +43,21 @@ python3 examples/broker_walkthrough.py
 Redeems a `NIGHTLATCH_TOKEN` (or `--token`) against one `--scope`, strips `NIGHTLATCH_TOKEN`, `NIGHTLATCH_PASSPHRASE`, and `NIGHTLATCH_NEW_PASSPHRASE` from the child environment, injects the secret under `--env-var`, and executes the approved child command.
 
 ```sh
-NIGHTLATCH_PASSPHRASE='SYNTHETIC-TEST-VALUE-passphrase' \
-NIGHTLATCH_TOKEN="$GRANT_TOKEN" \
+NIGHTLATCH_PASSPHRASE=SYNTHETIC-TEST-VALUE-passphrase \
+NIGHTLATCH_TOKEN=$GRANT_TOKEN \
   python3 examples/redeem_wrapper.py \
   --state vault.json \
   --scope artifacts:read \
   --env-var STORAGE_TOKEN \
   -- /bin/sh -c 'test -n "$STORAGE_TOKEN"'
+```
+
+## 4. Hook recipes and release benchmark
+
+- [hooks/claude-pre-tool-use.py](hooks/claude-pre-tool-use.py) guards raw vault files and inline token leakage before tool execution.
+- [hooks/shell-wrapper.sh](hooks/shell-wrapper.sh) injects scoped credentials safely via `redeem_wrapper.py` and scrubs `NIGHTLATCH_*` variables.
+- [bench.rs](bench.rs) measures `Argon2id` derivation, `XChaCha20-Poly1305` seal and open throughput, `status`, and `redeem` latency.
+
+```sh
+cargo run --release --locked --example bench
 ```

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 168" width="960" height="168" role="img" aria-label="nightlatch v0.4.0 brand lockup">
+  <defs>
+    <linearGradient id="nl-lk-bg-dark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b101b"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#0b1120"/>
+    </linearGradient>
+    <linearGradient id="nl-lk-acc-dark" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <pattern id="nl-lk-grid-dark" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" fill-opacity="0.12"/>
+    </pattern>
+  </defs>
+  <rect x="4" y="4" width="952" height="160" rx="18" fill="url(#nl-lk-bg-dark)" stroke="#243247" stroke-width="1.5"/>
+  <rect x="4" y="4" width="952" height="160" rx="18" fill="url(#nl-lk-grid-dark)"/>
+  <path d="M 24 4.75 L 936 4.75" stroke="url(#nl-lk-acc-dark)" stroke-width="2.5" stroke-linecap="round"/>
+
+  <rect x="34" y="34" width="84" height="84" rx="20" fill="#0c291a" stroke="#10b981" stroke-width="2"/>
+  <rect x="53" y="71" width="46" height="31" rx="7" fill="none" stroke="#10b981" stroke-width="3.2"/>
+  <path d="M 62 71 L 62 61 A 14 14 0 0 1 90 61 L 90 71" fill="none" stroke="#10b981" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="76" cy="84" r="4.2" fill="#10b981"/>
+  <path d="M 76 87 L 76 94" stroke="#10b981" stroke-width="3.2" stroke-linecap="round"/>
+
+  <text x="142" y="78" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="44" font-weight="800" fill="#f8fafc" letter-spacing="-1.2">nightlatch</text>
+  <rect x="358" y="49" width="76" height="26" rx="13" fill="#0c291a" stroke="#10b981" stroke-width="1.2"/>
+  <text x="396" y="66" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="13" font-weight="700" fill="#6ee7b7">v0.4.0</text>
+
+  <text x="142" y="114" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="17" font-weight="500" fill="#94a3b8">Sealed credential broker issuing short-lived scoped tokens.</text>
+
+  <rect x="646" y="42" width="280" height="32" rx="10" fill="#0c291a" stroke="#6ee7b7" stroke-width="1"/>
+  <text x="786" y="62" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12.5" font-weight="700" fill="#6ee7b7">1.9 us open | 2.6 us seal</text>
+  <rect x="646" y="88" width="280" height="32" rx="10" fill="#0d2538" stroke="#7dd3fc" stroke-width="1"/>
+  <text x="786" y="108" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12.5" font-weight="700" fill="#7dd3fc">Zero tokens in stdout | Fails closed</text>
+</svg>

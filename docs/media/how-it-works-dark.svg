@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 350" width="1200" height="350" role="img" aria-label="nightlatch five-stage custody and grant pipeline">
+  <defs>
+    <linearGradient id="nl-hw-bg-dark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b101b"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#0b1120"/>
+    </linearGradient>
+    <pattern id="nl-hw-grid-dark" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" fill-opacity="0.12"/>
+    </pattern>
+  </defs>
+  <rect x="4" y="4" width="1192" height="342" rx="18" fill="url(#nl-hw-bg-dark)" stroke="#243247" stroke-width="1.5"/>
+  <rect x="4" y="4" width="1192" height="342" rx="18" fill="url(#nl-hw-grid-dark)"/>
+  <text x="34" y="44" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="22" font-weight="700" fill="#f8fafc">How Nightlatch Separates Secrets from Agent Prompts</text>
+  <text x="34" y="68" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="14" fill="#94a3b8">Authenticated XChaCha20-Poly1305 custody, SHA-256 token digests, and exclusive-flock atomic state updates.</text>
+  <rect x="32" y="94" width="210" height="214" rx="14" fill="#151f32" stroke="#10b981" stroke-width="1.4"/>
+  <rect x="46" y="112" width="182" height="30" rx="8" fill="#0c291a"/>
+  <text x="137" y="131" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12" font-weight="700" fill="#6ee7b7">1. SEAL VAULT</text>
+  <text x="137" y="178" text-anchor="middle" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="14" font-weight="600" fill="#e2e8f0">XChaCha20-Poly1305</text>
+  <rect x="54" y="246" width="166" height="34" rx="17" fill="#131c2e" stroke="#334155" stroke-width="1"/>
+  <text x="137" y="267" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12" font-weight="600" fill="#cbd5e1">2.6 us seal</text>
+  <line x1="244" y1="201" x2="260" y2="201" stroke="#10b981" stroke-width="2" stroke-linecap="round"/>
+  <rect x="262" y="94" width="210" height="214" rx="14" fill="#151f32" stroke="#5eead4" stroke-width="1.4"/>
+  <rect x="276" y="112" width="182" height="30" rx="8" fill="#112625"/>
+  <text x="367" y="131" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12" font-weight="700" fill="#5eead4">2. KEY CUSTODY</text>
+  <text x="367" y="178" text-anchor="middle" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="14" font-weight="600" fill="#e2e8f0">OS Keychain or Argon2id</text>
+  <rect x="284" y="246" width="166" height="34" rx="17" fill="#131c2e" stroke="#334155" stroke-width="1"/>
+  <text x="367" y="267" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12" font-weight="600" fill="#cbd5e1">85.0 ms KDF</text>
+  <line x1="474" y1="201" x2="490" y2="201" stroke="#10b981" stroke-width="2" stroke-linecap="round"/>
+  <rect x="492" y="94" width="210" height="214" rx="14" fill="#151f32" stroke="#38bdf8" stroke-width="1.4"/>
+  <rect x="506" y="112" width="182" height="30" rx="8" fill="#0d2538"/>
+  <text x="597" y="131" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12" font-weight="700" fill="#7dd3fc">3. MINT GRANT</text>
+  <text x="597" y="178" text-anchor="middle" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="14" font-weight="600" fill="#e2e8f0">Scoped TTL + SHA-256</text>
+  <rect x="514" y="246" width="166" height="34" rx="17" fill="#131c2e" stroke="#334155" stroke-width="1"/>
+  <text x="597" y="267" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12" font-weight="600" fill="#cbd5e1">Token hash only</text>
+  <line x1="704" y1="201" x2="720" y2="201" stroke="#10b981" stroke-width="2" stroke-linecap="round"/>
+  <rect x="722" y="94" width="210" height="214" rx="14" fill="#151f32" stroke="#ddd6fe" stroke-width="1.4"/>
+  <rect x="736" y="112" width="182" height="30" rx="8" fill="#1e1538"/>
+  <text x="827" y="131" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12" font-weight="700" fill="#ddd6fe">4. REDEEM CALL</text>
+  <text x="827" y="178" text-anchor="middle" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="14" font-weight="600" fill="#e2e8f0">Scope + TTL + revoke check</text>
+  <rect x="744" y="246" width="166" height="34" rx="17" fill="#131c2e" stroke="#334155" stroke-width="1"/>
+  <text x="827" y="267" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12" font-weight="600" fill="#cbd5e1">1.9 us open</text>
+  <line x1="934" y1="201" x2="950" y2="201" stroke="#10b981" stroke-width="2" stroke-linecap="round"/>
+  <rect x="952" y="94" width="210" height="214" rx="14" fill="#151f32" stroke="#fca5a5" stroke-width="1.4"/>
+  <rect x="966" y="112" width="182" height="30" rx="8" fill="#311217"/>
+  <text x="1057" y="131" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12" font-weight="700" fill="#fca5a5">5. CUTOFF &amp; AUDIT</text>
+  <text x="1057" y="178" text-anchor="middle" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="14" font-weight="600" fill="#e2e8f0">1-command run kill + log</text>
+  <rect x="974" y="246" width="166" height="34" rx="17" fill="#131c2e" stroke="#334155" stroke-width="1"/>
+  <text x="1057" y="267" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12" font-weight="600" fill="#cbd5e1">Locked JSON</text>
+</svg>

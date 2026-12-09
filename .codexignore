@@ -1,0 +1,4 @@
+# Paths a Codex scanner or packager skips, the build output a clone collects.
+target/
+.venv/
+.venv-binding/

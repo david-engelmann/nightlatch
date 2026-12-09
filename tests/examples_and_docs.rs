@@ -111,7 +111,12 @@ fn check_prose_violations(text: &str) -> Vec<String> {
             }
             continue;
         }
-        if in_fence || trimmed.starts_with("<!--") {
+        // Mechanical update for DK-35: skip standalone HTML tags such as <picture> and
+        // <source media="(prefers-color-scheme: dark)" ...> used by responsive SVG lockups.
+        if in_fence
+            || trimmed.starts_with("<!--")
+            || (trimmed.starts_with('<') && trimmed.ends_with('>'))
+        {
             continue;
         }
         let cleaned = if trimmed.starts_with('|') {
@@ -161,7 +166,7 @@ fn prose_scanner_rejects_colons_semicolons_and_table_prose_punctuation() {
     assert!(!check_prose_violations("| col | cell; bad |\n").is_empty());
     assert!(
         check_prose_violations(
-            "Clean [guide](https://example.test/a:b).\n| col | desc |\n| --- | :---: |\n| `a:b` | clean cell |\n"
+            "Clean [guide](https://example.test/a:b).\n<picture>\n  <source media=\"(prefers-color-scheme: dark)\" srcset=\"docs/media/nightlatch-lockup-dark.svg\">\n  <img alt=\"nightlatch\" src=\"docs/media/nightlatch-lockup-light.svg\">\n</picture>\n| col | desc |\n| --- | :---: |\n| `a:b` | clean cell |\n"
         )
         .is_empty()
     );
@@ -169,14 +174,15 @@ fn prose_scanner_rejects_colons_semicolons_and_table_prose_punctuation() {
 
 #[test]
 fn lib_doc_contract_and_guide_satisfy_dk30() {
-    // Mechanical update for obligation DK-32 extending the documented span in src/lib.rs to DK-1..DK-32.
+    // Mechanical update for obligation DK-35 extending the documented span in src/lib.rs to DK-1..DK-35.
     let lib_rs = std::fs::read_to_string(repo_root().join("src/lib.rs")).expect("src/lib.rs");
     assert!(
-        lib_rs.contains("DK-1 to DK-32 in CONTRACT.md"),
-        "src/lib.rs must name the full obligation range DK-1 to DK-32"
+        lib_rs.contains("DK-1 to DK-35 in CONTRACT.md"),
+        "src/lib.rs must name the full obligation range DK-1 to DK-35"
     );
     assert!(!lib_rs.contains("DK-1 to DK-28"));
     assert!(!lib_rs.contains("DK-1 to DK-31"));
+    assert!(!lib_rs.contains("DK-1 to DK-32"));
 
     let contract_path = repo_root().join("CONTRACT.md");
     let contract = std::fs::read_to_string(&contract_path).expect("CONTRACT.md exists");
@@ -237,13 +243,14 @@ fn readme_install_avoids_third_party_bare_crate_and_links_guides() {
     assert_clean_prose(&readme_path, &readme);
     assert_sanitized(&readme_path, &readme);
 
-    // Mechanical consequence of obligation DK-32 advancing nightlatch to v0.3.0.
+    // Mechanical consequence of obligation DK-35 advancing nightlatch to v0.4.0.
     for required in [
-        "[![Release v0.3.0](https://img.shields.io/github/v/release/david-engelmann/nightlatch)](https://github.com/david-engelmann/nightlatch/releases/tag/v0.3.0)",
-        "[the v0.3.0 GitHub Release](https://github.com/david-engelmann/nightlatch/releases/tag/v0.3.0)",
+        "[![Release v0.4.0](https://img.shields.io/github/v/release/david-engelmann/nightlatch)](https://github.com/david-engelmann/nightlatch/releases/tag/v0.4.0)",
+        "[the v0.4.0 GitHub Release](https://github.com/david-engelmann/nightlatch/releases/tag/v0.4.0)",
         "cargo install nightlatch",
         "cargo binstall nightlatch",
         "install.sh",
+        "install.ps1",
         "cargo install --path .",
         "[docs/GUIDE.md](docs/GUIDE.md)",
         "[examples/README.md](examples/README.md)",
@@ -260,7 +267,12 @@ fn readme_install_avoids_third_party_bare_crate_and_links_guides() {
             );
         }
     }
-    assert!(!readme.contains("releases/tag/v0.2.") && !readme.contains("--tag v0.2."));
+    assert!(
+        !readme.contains("releases/tag/v0.2.")
+            && !readme.contains("--tag v0.2.")
+            && !readme.contains("releases/tag/v0.3.")
+            && !readme.contains("--tag v0.3.")
+    );
 }
 
 #[test]
@@ -367,9 +379,11 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
     let hero_svg =
         std::fs::read_to_string(repo_root().join("docs/assets/hero.svg")).expect("hero.svg");
     assert!(!hero_svg.contains("state hash"));
+    // Mechanical consequence of obligation DK-35 advancing nightlatch SVG version stamps to v0.4.0.
     assert!(
-        hero_svg.contains(">v0.3.0</text>")
+        hero_svg.contains(">v0.4.0</text>")
             && !hero_svg.contains("v0.2.")
+            && !hero_svg.contains("v0.3.")
             && hero_svg.contains("nightlatch")
     );
     let arch_svg = std::fs::read_to_string(repo_root().join("docs/assets/architecture.svg"))
@@ -689,7 +703,8 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
                 "name: Bug report",
                 "SECURITY.md",
                 "nightlatch --version",
-                "placeholder: \"nightlatch 0.3.0\"",
+                // Mechanical consequence of obligation DK-35 advancing issue form placeholder to nightlatch 0.4.0.
+                "placeholder: \"nightlatch 0.4.0\"",
             ][..],
         ),
         (
@@ -732,14 +747,21 @@ fn dk32_contract_docs_index_examples_index_and_handbook_are_clean() {
     assert_sanitized(&contract_path, dk32_section);
     assert!(dk32_section.contains("Obligation DK-32"));
 
+    // Mechanical update for obligation DK-35 expanding the handbook from 6 to 12 chapters.
     for rel in [
         "docs/README.md",
         "examples/README.md",
         "book/src/README.md",
+        "book/src/quickstart.md",
         "book/src/guide.md",
         "book/src/architecture.md",
+        "book/src/custody-and-envelope.md",
         "book/src/formats.md",
+        "book/src/cli-reference.md",
+        "book/src/mcp-and-plugins.md",
         "book/src/integration.md",
+        "book/src/compose.md",
+        "book/src/benchmarks.md",
         "book/src/security.md",
     ] {
         let p = repo_root().join(rel);

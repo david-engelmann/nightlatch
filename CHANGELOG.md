@@ -2,6 +2,12 @@
 
 All notable changes to nightlatch are recorded in this file.
 
+## 0.4.0 on 2026-12-09
+
+- Supply-chain and CI hardening via `deny.toml`, Node-24 SHA-pinned GitHub Actions, SLSA release build provenance attestations, Windows `install.ps1` SHA-256 installer, Homebrew formula `packaging/homebrew/nightlatch.rb`, macOS `x86_64-apple-darwin` release archives alongside `aarch64-apple-darwin`, and cryptographic benchmark `examples/bench.rs` (`DK-33`).
+- Zero-secret operational diagnostics (`nightlatch doctor` and `nightlatch explain`), strictly non-secret JSON-RPC 2.0 MCP server (`nightlatch mcp` and `nightlatch mcp-config`), multi-client plugin manifests, agent skill guide, and child wrapper hook recipes (`DK-34`).
+- Deterministic brand visuals and real-output terminal walkthrough (`scripts/media/render_assets.py` and `docs/media/demo.gif`), twelve-chapter `mdBook` operator handbook, storefront README overhaul, and full `0.4.0` version parity (`DK-35`).
+
 ## 0.3.0 on 2026-12-03
 
 - The project is renamed to nightlatch throughout, covering the crate, the binary, the environment variables, the keychain service name, and the state and envelope format tags. Stores written under the earlier format tags or keychain service name do not open with this build, and no fallback reads them. This is deliberate, and no compatibility path is kept. The release entries below are written with the current names, and the releases they describe shipped the identifiers that were current when they were cut.

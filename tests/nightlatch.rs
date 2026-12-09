@@ -12,21 +12,25 @@
 //! file now holds the envelope and the document stands inside it.
 //! The envelope's own pins stand in tests/envelope.rs.
 
-// Mechanical consequence of obligation DK-32 isolating codepoint_scan into crates/codepoint_scan.
-fn codepoint_scan_bin() -> std::path::PathBuf {
-    let exe = std::path::PathBuf::from(env!("CARGO_BIN_EXE_nightlatch"));
-    let dir = exe.parent().expect("bin dir");
-    let cand = dir.join(format!("codepoint_scan{}", std::env::consts::EXE_SUFFIX));
-    if cand.is_file() {
-        return cand;
-    }
-    let status = std::process::Command::new(env!("CARGO"))
-        .args(["build", "--locked", "-p", "codepoint_scan"])
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .status()
-        .expect("cargo build -p codepoint_scan");
-    assert!(status.success());
-    cand
+// Mechanical consequence of obligation DK-32 isolating codepoint_scan into crates/codepoint_scan
+// and guarding cold-build concurrency with OnceLock so parallel test threads do not race.
+fn codepoint_scan_bin() -> &'static Path {
+    static BIN: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    BIN.get_or_init(|| {
+        let exe = PathBuf::from(env!("CARGO_BIN_EXE_nightlatch"));
+        let dir = exe.parent().expect("bin dir");
+        let cand = dir.join(format!("codepoint_scan{}", std::env::consts::EXE_SUFFIX));
+        if !cand.is_file() {
+            let status = Command::new(env!("CARGO"))
+                .args(["build", "--locked", "-p", "codepoint_scan"])
+                .current_dir(env!("CARGO_MANIFEST_DIR"))
+                .status()
+                .expect("cargo build -p codepoint_scan");
+            assert!(status.success(), "cargo build -p codepoint_scan failed");
+        }
+        assert!(cand.is_file(), "missing {}", cand.display());
+        cand
+    })
 }
 
 #[cfg(unix)]

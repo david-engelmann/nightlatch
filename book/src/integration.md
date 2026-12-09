@@ -14,8 +14,8 @@ nightlatch completions powershell > nightlatch.ps1
 Pair `examples/redeem_wrapper.py` with `mayflybox run --allow-env` so the redeemed secret enters only the single approved sandboxed command while `NIGHTLATCH_*` variables are scrubbed automatically.
 
 ```sh
-NIGHTLATCH_PASSPHRASE='SYNTHETIC-TEST-VALUE-passphrase' \
-NIGHTLATCH_TOKEN="$GRANT_TOKEN" \
+NIGHTLATCH_PASSPHRASE=SYNTHETIC-TEST-VALUE-passphrase \
+NIGHTLATCH_TOKEN=$GRANT_TOKEN \
   python3 examples/redeem_wrapper.py \
   --state vault.json \
   --scope artifacts:read \
