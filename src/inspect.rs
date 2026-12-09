@@ -12,8 +12,8 @@ use crate::custody::{CustodyLoad, KeyCustody};
 use crate::envelope::{self, ENVELOPE_FORMAT};
 use crate::{
     build_store_status, check_instant, check_name, check_scope, check_state_permissions,
-    io_refusal, open_document, parse_state, route_beside_standing_store, token_hash,
-    transplant_refusal, unlock_key, Error, GrantStatus, Route, Scope, StoreStatus, Unlock,
+    io_refusal, open_document, parse_state, token_hash, transplant_refusal, unlock_key, Error,
+    GrantStatus, Route, Scope, StoreStatus, Unlock,
 };
 
 /// The format identifier for [`DoctorReport`], DK-34.
@@ -255,11 +255,9 @@ pub fn doctor(
             time: kdf.time,
         });
     } else {
-        let state = parse_state(&text)?;
+        let _ = parse_state(&text)
+            .map_err(|_| Error::Corrupt("the state file is malformed".to_string()))?;
         report.envelope_format = Some("plaintext-nightlatch-state/1".to_string());
-        if !state.store_id.is_empty() {
-            report.store_id = Some(state.store_id.clone());
-        }
     }
 
     Ok(report)
@@ -272,9 +270,6 @@ fn read_sealed_readonly(
     unlock: &Unlock,
     now: i64,
 ) -> Result<(Route, String, crate::State, StoreStatus), Error> {
-    if unlock.route.is_some() {
-        return Err(route_beside_standing_store());
-    }
     match std::fs::symlink_metadata(state_path) {
         Ok(_) => {}
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
@@ -287,7 +282,8 @@ fn read_sealed_readonly(
     let (_, text) = read_regular_checked(state_path)?;
 
     if !envelope::names_envelope(&text) {
-        let _ = parse_state(&text)?;
+        let _ = parse_state(&text)
+            .map_err(|_| Error::Corrupt("the state file is malformed".to_string()))?;
         return Err(Error::Refusal(
             "explain refused, the store stands in plaintext and must be adopted before inspection"
                 .to_string(),
@@ -295,6 +291,15 @@ fn read_sealed_readonly(
     }
 
     let sealed = envelope::parse_envelope(&text)?;
+    if let Some(expected) = unlock.route {
+        if expected != sealed.header.route {
+            return Err(Error::Refusal(format!(
+                "explain refused, store route {} does not match requested route {}",
+                sealed.header.route.name(),
+                expected.name()
+            )));
+        }
+    }
     let key = unlock_key(&sealed, unlock)?;
     let state = open_document(&sealed, &key)?;
     match sealed.header.route {
@@ -416,6 +421,11 @@ pub fn explain(
         report.scope_matches = Some(grant.resource == req.resource && grant.action == req.action);
     }
 
+    let credential_live = state
+        .credentials
+        .iter()
+        .any(|c| c.name == grant.credential && c.incarnation == grant.incarnation);
+
     if grant.ended_at.is_some() {
         report.grant_status = Some(GrantStatus::Revoked);
         report.verdict = "revoked".to_string();
@@ -431,6 +441,14 @@ pub fn explain(
         report.outcome = format!(
             "refused, grant {} expired at {}",
             grant.id, grant.expires_at
+        );
+        report.exit_advisory = 1;
+    } else if !credential_live {
+        report.grant_status = Some(GrantStatus::Revoked);
+        report.verdict = "revoked".to_string();
+        report.outcome = format!(
+            "refused, credential {} was retired or replaced",
+            grant.credential
         );
         report.exit_advisory = 1;
     } else if report.scope_matches == Some(false) {

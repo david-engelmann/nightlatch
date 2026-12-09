@@ -42,7 +42,8 @@ TOKEN=$(nightlatch --state vault.json grant \
 
 nightlatch explain --state vault.json --token "$TOKEN" --scope artifacts:read --pretty
 
-NIGHTLATCH_TOKEN="$TOKEN" python3 examples/redeem_wrapper.py \
+curl -fsSLO https://raw.githubusercontent.com/david-engelmann/nightlatch/v0.4.0/examples/redeem_wrapper.py
+NIGHTLATCH_TOKEN=$TOKEN python3 redeem_wrapper.py \
   --state vault.json --scope artifacts:read --env-var STORAGE_TOKEN \
   -- /bin/sh -c 'test -n "$STORAGE_TOKEN"'
 

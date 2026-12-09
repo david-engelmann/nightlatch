@@ -31,7 +31,7 @@
 
 An agent session can run a remote command without ever seeing the raw API token that unlocks it.
 
-Nightlatch is a standalone Rust capability secrets broker. Credentials enroll once from disk into a `nightlatch-envelope/1` vault encrypted with `XChaCha20-Poly1305` under either your operating system keychain or a memory-hard `Argon2id` passphrase (`64 MiB`, `t=3`, `p=1`). Every agent run receives a short-lived, single-scope bearer token (`1` to `86400` seconds) that records only its `SHA-256` digest inside the vault. At invocation time `examples/redeem_wrapper.py` (or a child wrapper) checks the exact scope, injects the decrypted secret straight into the child process environment, scrubs all `NIGHTLATCH_*` broker variables, and prints zero secrets to logs or LLM context windows. One `nightlatch cutoff --run <run-id>` immediately invalidates every active token belonging to a misbehaving run.
+Nightlatch is a standalone Rust capability secrets broker. Credentials enroll once from disk into a `nightlatch-envelope/1` vault encrypted with `XChaCha20-Poly1305` under either your operating system keychain or a memory-hard `Argon2id` passphrase (`64 MiB`, `t=3`, `p=1`). Every agent run receives a short-lived, single-scope bearer token (`1` to `86400` seconds) that records only its `SHA-256` digest inside the vault. At invocation time `examples/redeem_wrapper.py` (or a child wrapper) checks the exact scope, injects the decrypted secret straight into the child process environment, scrubs all `NIGHTLATCH_*` broker variables, and keeps secrets out of wrapper stdout and process arguments while the child command handles its own output. One `nightlatch cutoff --run <run-id>` immediately invalidates every active token belonging to a misbehaving run.
 
 ## Live Demo
 
@@ -81,7 +81,8 @@ TOKEN=$(nightlatch --state demo.json grant \
 
 nightlatch explain --state demo.json --token "$TOKEN" --scope bucket:read --pretty
 
-NIGHTLATCH_TOKEN="$TOKEN" python3 examples/redeem_wrapper.py \
+curl -fsSLO https://raw.githubusercontent.com/david-engelmann/nightlatch/v0.4.0/examples/redeem_wrapper.py
+NIGHTLATCH_TOKEN="$TOKEN" python3 redeem_wrapper.py \
   --state demo.json --scope bucket:read --env-var DEMO_API_KEY \
   -- /bin/sh -c 'test -n "$DEMO_API_KEY"'
 

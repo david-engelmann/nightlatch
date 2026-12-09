@@ -6,6 +6,20 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use nightlatch::{mcp::handle_json_rpc_line, PassphraseSource, Zeroizing};
+use sha2::{Digest, Sha256};
+
+fn find_python() -> &'static str {
+    for candidate in ["python3", "python"] {
+        if Command::new(candidate)
+            .args(["-c", "import sys; assert sys.version_info >= (3, 0)"])
+            .status()
+            .is_ok_and(|status| status.success())
+        {
+            return candidate;
+        }
+    }
+    panic!("neither python3 nor python (3.x) is runnable on PATH");
+}
 
 static COUNTER: AtomicU64 = AtomicU64::new(1);
 
@@ -292,6 +306,14 @@ fn dk34_explain_classifies_grants_without_leaking_secrets_tokens_or_hashes() {
     assert!(!live_str.contains(secret_val));
     assert!(!live_str.contains(secret_pass));
     assert!(!live_str.contains(&token));
+    let token_digest_hex: String = Sha256::digest(token.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    assert!(
+        !live_str.contains(&token_digest_hex),
+        "explain output must not leak token SHA-256 hash"
+    );
 
     let mismatch_out = Command::new(bin)
         .args([
@@ -563,7 +585,7 @@ fn dk34_and_dk35_plugins_skill_and_visual_assets_verify_cleanly() {
         .is_file());
     assert!(root().join("examples/hooks/shell-wrapper.sh").is_file());
 
-    let asset_check = Command::new("python3")
+    let asset_check = Command::new(find_python())
         .args(["scripts/media/render_assets.py", "--check"])
         .current_dir(root())
         .output()
@@ -601,7 +623,7 @@ fn dk34_hook_guards_vaults_and_mcp_enforces_strict_json_and_zero_lock_on_missing
     let hook = root().join("examples/hooks/claude-pre-tool-use.py");
 
     let run_hook = |payload: &[u8]| {
-        let mut child = Command::new("python3")
+        let mut child = Command::new(find_python())
             .arg(&hook)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -661,6 +683,26 @@ fn dk34_hook_guards_vaults_and_mcp_enforces_strict_json_and_zero_lock_on_missing
     .unwrap();
     let ua_json: serde_json::Value = serde_json::from_str(&unknown_arg).unwrap();
     assert_eq!(ua_json["error"]["code"], -32602);
+
+    let mcp_tok_reject = handle_json_rpc_line(
+        &serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 99,
+            "method": "tools/call",
+            "params": {
+                "name": "nightlatch_explain",
+                "arguments": {"state_path": missing_state, "token": "SYNTHETIC-TEST-VALUE-raw-token"}
+            }
+        })
+        .to_string(),
+        &StubCustody,
+        &EnvPass(""),
+        false,
+        1_700_000_000,
+    )
+    .unwrap();
+    let tok_rej_json: serde_json::Value = serde_json::from_str(&mcp_tok_reject).unwrap();
+    assert_eq!(tok_rej_json["error"]["code"], -32602);
 
     let miss_status = handle_json_rpc_line(
         &serde_json::json!({

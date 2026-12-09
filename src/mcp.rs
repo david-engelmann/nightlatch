@@ -164,7 +164,7 @@ fn tool_definitions() -> Value {
             },
             {
                 "name": "nightlatch_explain",
-                "description": "Explain sealed store status and optional grant_id, token, or scope eligibility without printing secrets, raw tokens, or token hashes.",
+                "description": "Explain sealed store status and optional grant_id or scope eligibility without printing secrets, raw tokens, or token hashes.",
                 "inputSchema": {
                     "type": "object",
                     "required": ["state_path"],
@@ -176,10 +176,6 @@ fn tool_definitions() -> Value {
                         "grant_id": {
                             "type": "string",
                             "description": "Optional grant identifier to explain."
-                        },
-                        "token": {
-                            "type": "string",
-                            "description": "Optional token to classify against the store without echoing it."
                         },
                         "scope": {
                             "type": "string",
@@ -380,10 +376,9 @@ fn invoke_tool(
             }
         }
         "nightlatch_explain" => {
-            reject_unknown_keys(map, &["state_path", "grant_id", "token", "scope"])?;
+            reject_unknown_keys(map, &["state_path", "grant_id", "scope"])?;
             let state_path = req_str(map, "state_path").map_err(|e| (-32602, e))?;
             let grant_id = opt_str(map, "grant_id").map_err(|e| (-32602, e))?;
-            let token = opt_str(map, "token").map_err(|e| (-32602, e))?;
             let scope = match opt_str(map, "scope").map_err(|e| (-32602, e))? {
                 None => None,
                 Some(text) => Some(Scope::parse(text).map_err(|e| (-32602, format!("{e}")))?),
@@ -391,7 +386,7 @@ fn invoke_tool(
             match explain(
                 Path::new(state_path),
                 &unlock,
-                token,
+                None,
                 grant_id,
                 scope.as_ref(),
                 now,
