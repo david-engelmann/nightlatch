@@ -111,7 +111,9 @@ fn check_prose_violations(text: &str) -> Vec<String> {
             }
             continue;
         }
-        if in_fence || trimmed.starts_with("<!--") {
+        // Mechanical update for DK-35: skip standalone HTML tags such as <picture> and
+        // <source media="(prefers-color-scheme: dark)" ...> used by responsive SVG lockups.
+        if in_fence || trimmed.starts_with("<!--") || (trimmed.starts_with('<') && trimmed.ends_with('>')) {
             continue;
         }
         let cleaned = if trimmed.starts_with('|') {
@@ -161,7 +163,7 @@ fn prose_scanner_rejects_colons_semicolons_and_table_prose_punctuation() {
     assert!(!check_prose_violations("| col | cell; bad |\n").is_empty());
     assert!(
         check_prose_violations(
-            "Clean [guide](https://example.test/a:b).\n| col | desc |\n| --- | :---: |\n| `a:b` | clean cell |\n"
+            "Clean [guide](https://example.test/a:b).\n<picture>\n  <source media=\"(prefers-color-scheme: dark)\" srcset=\"docs/media/nightlatch-lockup-dark.svg\">\n  <img alt=\"nightlatch\" src=\"docs/media/nightlatch-lockup-light.svg\">\n</picture>\n| col | desc |\n| --- | :---: |\n| `a:b` | clean cell |\n"
         )
         .is_empty()
     );

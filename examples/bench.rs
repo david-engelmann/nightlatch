@@ -69,8 +69,11 @@ fn measure<F: FnMut()>(name: &str, iters: u32, mut f: F) {
 }
 
 fn main() {
-    let salt = [0x42u8; SALT_LEN];
-    let key = StoreKey::new([0x11u8; KEY_LEN]);
+    let mut salt = [0u8; SALT_LEN];
+    getrandom::fill(&mut salt).expect("system RNG failed");
+    let mut raw_key = [0u8; KEY_LEN];
+    getrandom::fill(&mut raw_key).expect("system RNG failed");
+    let key = StoreKey::new(raw_key);
     let header = Header {
         payload: nightlatch::FORMAT.to_string(),
         route: Route::Keychain,
