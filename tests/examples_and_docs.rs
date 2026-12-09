@@ -113,7 +113,10 @@ fn check_prose_violations(text: &str) -> Vec<String> {
         }
         // Mechanical update for DK-35: skip standalone HTML tags such as <picture> and
         // <source media="(prefers-color-scheme: dark)" ...> used by responsive SVG lockups.
-        if in_fence || trimmed.starts_with("<!--") || (trimmed.starts_with('<') && trimmed.ends_with('>')) {
+        if in_fence
+            || trimmed.starts_with("<!--")
+            || (trimmed.starts_with('<') && trimmed.ends_with('>'))
+        {
             continue;
         }
         let cleaned = if trimmed.starts_with('|') {
