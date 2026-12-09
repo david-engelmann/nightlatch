@@ -1000,6 +1000,12 @@ fn acquire_lock(state_path: &Path) -> Result<File, Error> {
 }
 
 pub(crate) fn check_state_permissions(metadata: &std::fs::Metadata) -> Result<(), Error> {
+    if !metadata.is_file() {
+        return Err(Error::Permission(
+            "the state path is not a regular file, and the broker refuses to operate on it"
+                .to_string(),
+        ));
+    }
     #[cfg(unix)]
     {
         let mode = metadata.mode() & 0o777;

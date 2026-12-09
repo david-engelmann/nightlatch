@@ -4,7 +4,7 @@ class Nightlatch < Formula
   version "0.4.0"
   license "MIT"
 
-  # Placeholder formula updated automatically from SHA256SUMS.txt when v0.4.0 cuts.
+  # Release formula template; fill per-target sha256 values from the published SHA256SUMS.txt.
   on_macos do
     if Hardware::CPU.arm?
       url "https://github.com/david-engelmann/nightlatch/releases/download/v0.4.0/nightlatch-v0.4.0-aarch64-apple-darwin.tar.gz"

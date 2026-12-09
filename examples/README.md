@@ -43,8 +43,8 @@ python3 examples/broker_walkthrough.py
 Redeems a `NIGHTLATCH_TOKEN` (or `--token`) against one `--scope`, strips `NIGHTLATCH_TOKEN`, `NIGHTLATCH_PASSPHRASE`, and `NIGHTLATCH_NEW_PASSPHRASE` from the child environment, injects the secret under `--env-var`, and executes the approved child command.
 
 ```sh
-NIGHTLATCH_PASSPHRASE='SYNTHETIC-TEST-VALUE-passphrase' \
-NIGHTLATCH_TOKEN="$GRANT_TOKEN" \
+NIGHTLATCH_PASSPHRASE=SYNTHETIC-TEST-VALUE-passphrase \
+NIGHTLATCH_TOKEN=$GRANT_TOKEN \
   python3 examples/redeem_wrapper.py \
   --state vault.json \
   --scope artifacts:read \

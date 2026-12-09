@@ -1260,6 +1260,7 @@ fn dk32_install_sh_verifies_sha256_and_refuses_tampered_archives() {
     std::fs::write(stage_src.join("LICENSE"), "MIT License\n").unwrap();
     std::fs::write(stage_src.join("README.md"), "# nightlatch\n").unwrap();
 
+    // Mechanical update for obligation DK-35 advancing install.sh archive test fixture to v0.4.0.
     let target = "x86_64-unknown-linux-gnu";
     let archive_name = format!("nightlatch-v0.4.0-{target}.tar.gz");
     let archive_path = mirror.join(&archive_name);

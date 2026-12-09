@@ -160,6 +160,12 @@ if [ -z "$EXPECTED_SHA" ]; then
   EXPECTED_SHA="$(awk '{ sub(/\r$/, ""); print $1; exit }' "$TMP_DIR/${ARCHIVE}.sha256")"
 fi
 
+case "$EXPECTED_SHA" in
+  *[!0-9a-fA-F]* | "")
+    echo "error: invalid expected SHA-256 digest for $ARCHIVE" >&2
+    exit 1
+    ;;
+esac
 if [ "${#EXPECTED_SHA}" -ne 64 ]; then
   echo "error: invalid expected SHA-256 digest for $ARCHIVE" >&2
   exit 1
@@ -179,6 +185,8 @@ tar -xzf "$TMP_DIR/$ARCHIVE" -C "$TMP_DIR/extract"
 }
 
 mkdir -p "$BIN_DIR"
-cp "$TMP_DIR/extract/$BIN_NAME" "$BIN_DIR/$BIN_NAME"
-chmod 0755 "$BIN_DIR/$BIN_NAME"
+STAGE_BIN="$BIN_DIR/.${BIN_NAME}.tmp.$$"
+cp "$TMP_DIR/extract/$BIN_NAME" "$STAGE_BIN"
+chmod 0755 "$STAGE_BIN"
+mv -f "$STAGE_BIN" "$BIN_DIR/$BIN_NAME"
 echo "installed $BIN_NAME ($VERSION) to $BIN_DIR/$BIN_NAME"

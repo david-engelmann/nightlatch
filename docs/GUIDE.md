@@ -48,8 +48,8 @@ GRANT_TOKEN=$(printf '%s' "$GRANT_RECEIPT" | python3 -c 'import json, sys; print
 Use the bundled standard-library helper `examples/redeem_wrapper.py` to redeem a token and inject the secret into one child command's environment variable while automatically stripping `NIGHTLATCH_TOKEN`, `NIGHTLATCH_PASSPHRASE`, and `NIGHTLATCH_NEW_PASSPHRASE` before the child executes.
 
 ```sh
-NIGHTLATCH_PASSPHRASE='SYNTHETIC-TEST-VALUE-passphrase' \
-NIGHTLATCH_TOKEN="$GRANT_TOKEN" \
+NIGHTLATCH_PASSPHRASE=SYNTHETIC-TEST-VALUE-passphrase \
+NIGHTLATCH_TOKEN=$GRANT_TOKEN \
   python3 examples/redeem_wrapper.py \
   --state vault.json \
   --scope artifacts:read \

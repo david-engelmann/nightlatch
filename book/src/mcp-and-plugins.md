@@ -10,7 +10,7 @@ Every tool served by `nightlatch mcp` inspects health, status, grants, dry-run v
 | --- | --- | --- | --- |
 | `nightlatch_doctor` | Inspect state permissions, header format, route, KDF | No | Never |
 | `nightlatch_status` | Summarize registered credentials and grant counts | No | Never |
-| `nightlatch_list_grants` | List active and ended grants with SHA-256 hash prefixes | No | Never |
+| `nightlatch_list_grants` | List active and ended grant summaries without exposing secret values or token hashes | No | Never |
 | `nightlatch_explain` | Evaluate token hash, expiration, revocation, and scope | No | Never |
 | `nightlatch_cutoff` | Revoke every active grant associated with one run ID | Revocation only | Never |
 

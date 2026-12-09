@@ -2,12 +2,16 @@
 
 ## Permanent wire format tags
 
-Nightlatch uses `"nightlatch-envelope/1"` for the outer AEAD envelope and `"nightlatch-state/1"` for the sealed inner state document.
+Nightlatch uses `"nightlatch-envelope/1"` for the outer AEAD envelope, `"nightlatch-state/1"` for the sealed inner state document, `"nightlatch-doctor/1"` for non-secret health inspection output, and `"nightlatch-explain/1"` for dry-run token and grant eligibility reports.
 
 ## CLI subcommands
 
 ```sh
 nightlatch --version
+nightlatch doctor --state <path>
+nightlatch explain --state <path> (--token <hex> | --grant-id <id>) [--scope <res:act>] [--pretty]
+nightlatch mcp
+nightlatch mcp-config <claude-code|codex|cursor>
 nightlatch completions <bash|zsh|fish|powershell>
 nightlatch --state <path> [--route keychain|passphrase] enroll --name <id> --value-file <file> --scope <res:act> [...]
 nightlatch --state <path> grant --credential <id> --scope <res:act> --ttl <1..86400> [--run <run-id>]

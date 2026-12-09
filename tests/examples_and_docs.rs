@@ -747,14 +747,21 @@ fn dk32_contract_docs_index_examples_index_and_handbook_are_clean() {
     assert_sanitized(&contract_path, dk32_section);
     assert!(dk32_section.contains("Obligation DK-32"));
 
+    // Mechanical update for obligation DK-35 expanding the handbook from 6 to 12 chapters.
     for rel in [
         "docs/README.md",
         "examples/README.md",
         "book/src/README.md",
+        "book/src/quickstart.md",
         "book/src/guide.md",
         "book/src/architecture.md",
+        "book/src/custody-and-envelope.md",
         "book/src/formats.md",
+        "book/src/cli-reference.md",
+        "book/src/mcp-and-plugins.md",
         "book/src/integration.md",
+        "book/src/compose.md",
+        "book/src/benchmarks.md",
         "book/src/security.md",
     ] {
         let p = repo_root().join(rel);

@@ -1,7 +1,8 @@
 //! Zero-secret readiness diagnostics (`doctor`) and grant inspection
 //! (`explain`) for nightlatch stores, DK-34.
 
-use std::fs::{File, OpenOptions};
+use std::fs::OpenOptions;
+use std::io::Read;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -142,6 +143,44 @@ fn platform_labels() -> (&'static str, &'static str) {
     }
 }
 
+fn read_regular_checked(path: &Path) -> Result<(Option<String>, Zeroizing<String>), Error> {
+    let lmeta = std::fs::symlink_metadata(path).map_err(|err| io_refusal(path, err))?;
+    if lmeta.file_type().is_symlink() {
+        return Err(Error::Permission(
+            "the state path is a symlink, and the broker refuses to operate on it".to_string(),
+        ));
+    }
+    check_state_permissions(&lmeta)?;
+
+    let mut file = OpenOptions::new()
+        .read(true)
+        .open(path)
+        .map_err(|err| io_refusal(path, err))?;
+    let fmeta = file.metadata().map_err(|err| io_refusal(path, err))?;
+    check_state_permissions(&fmeta)?;
+
+    let unix_mode;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        unix_mode = Some(format!("{:04o}", fmeta.mode() & 0o777));
+    }
+    #[cfg(not(unix))]
+    {
+        unix_mode = None;
+    }
+
+    let mut raw = String::new();
+    file.read_to_string(&mut raw).map_err(|err| {
+        if err.kind() == std::io::ErrorKind::InvalidData {
+            Error::Corrupt("the state file is not valid UTF-8 text".to_string())
+        } else {
+            io_refusal(path, err)
+        }
+    })?;
+    Ok((unix_mode, Zeroizing::new(raw)))
+}
+
 /// Inspect platform keychain readiness and optional store header metadata
 /// without decrypting secrets or modifying files on disk, DK-34.
 pub fn doctor(
@@ -176,32 +215,34 @@ pub fn doctor(
         return Ok(report);
     };
 
-    let metadata = match std::fs::metadata(path) {
-        Ok(m) => m,
+    match std::fs::symlink_metadata(path) {
+        Ok(m) => {
+            if m.file_type().is_symlink() {
+                return Err(Error::Permission(
+                    "the state path is a symlink, and the broker refuses to operate on it"
+                        .to_string(),
+                ));
+            }
+            report.store_exists = Some(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                report.unix_mode = Some(format!("{:04o}", m.mode() & 0o777));
+            }
+        }
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
             report.store_exists = Some(false);
             return Ok(report);
         }
         Err(err) => return Err(io_refusal(path, err)),
-    };
-
-    report.store_exists = Some(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        report.unix_mode = Some(format!("{:04o}", metadata.mode() & 0o777));
     }
-    // Fail closed if group or world permissions stand open on Unix.
-    check_state_permissions(&metadata)?;
-    report.permissions_ok = Some(true);
 
-    let text = Zeroizing::new(std::fs::read_to_string(path).map_err(|err| {
-        if err.kind() == std::io::ErrorKind::InvalidData {
-            Error::Corrupt("the state file is not valid UTF-8 text".to_string())
-        } else {
-            io_refusal(path, err)
-        }
-    })?);
+    // Fail closed if non-regular or group/world permissions stand open on Unix.
+    let (mode, text) = read_regular_checked(path)?;
+    if mode.is_some() {
+        report.unix_mode = mode;
+    }
+    report.permissions_ok = Some(true);
 
     if envelope::names_envelope(&text) {
         let sealed = envelope::parse_envelope(&text)?;
@@ -224,38 +265,26 @@ pub fn doctor(
     Ok(report)
 }
 
-/// Acquire a read-only shared check over a standing store without creating
+/// Acquire a read-only check over a standing store without creating
 /// or modifying files or adopting plaintext state, DK-34.
 fn read_sealed_readonly(
     state_path: &Path,
     unlock: &Unlock,
     now: i64,
-) -> Result<(Route, String, crate::State, StoreStatus, File), Error> {
+) -> Result<(Route, String, crate::State, StoreStatus), Error> {
     if unlock.route.is_some() {
         return Err(route_beside_standing_store());
     }
-    let metadata = match std::fs::metadata(state_path) {
-        Ok(m) => m,
+    match std::fs::symlink_metadata(state_path) {
+        Ok(_) => {}
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
             return Err(Error::Refusal(
                 "explain refused, no store stands at that path".to_string(),
             ));
         }
         Err(err) => return Err(io_refusal(state_path, err)),
-    };
-    check_state_permissions(&metadata)?;
-
-    let file = OpenOptions::new()
-        .read(true)
-        .open(state_path)
-        .map_err(|err| io_refusal(state_path, err))?;
-    let text = Zeroizing::new(std::fs::read_to_string(state_path).map_err(|err| {
-        if err.kind() == std::io::ErrorKind::InvalidData {
-            Error::Corrupt("the state file is not valid UTF-8 text".to_string())
-        } else {
-            io_refusal(state_path, err)
-        }
-    })?);
+    }
+    let (_, text) = read_regular_checked(state_path)?;
 
     if !envelope::names_envelope(&text) {
         let _ = parse_state(&text)?;
@@ -286,13 +315,7 @@ fn read_sealed_readonly(
         &state,
         now,
     );
-    Ok((
-        sealed.header.route,
-        sealed.header.store,
-        state,
-        status,
-        file,
-    ))
+    Ok((sealed.header.route, sealed.header.store, state, status))
 }
 
 /// Perform a zero-secret dry-run diagnostic explaining store standing and
@@ -319,7 +342,7 @@ pub fn explain(
         check_scope(s)?;
     }
 
-    let (route, store, state, summary, _handle) = read_sealed_readonly(state_path, unlock, now)?;
+    let (route, store, state, summary) = read_sealed_readonly(state_path, unlock, now)?;
     let mut live_grants = 0usize;
     let mut expired_grants = 0usize;
     let mut revoked_grants = 0usize;

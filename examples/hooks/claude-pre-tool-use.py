@@ -1,56 +1,86 @@
 #!/usr/bin/env python3
-"""Claude Code PreToolUse / harness wrapper gating child commands via nightlatch.
+"""Claude Code PreToolUse hook guarding nightlatch vault files and secret env leakage.
 
-Reads a JSON hook event on stdin, redeems one short-lived scoped grant via
-nightlatch into a child subprocess environment variable, strips all broker
-variables (`NIGHTLATCH_TOKEN`, `NIGHTLATCH_PASSPHRASE`), and exits cleanly.
+Reads a JSON hook payload on stdin, fails closed (exit 2) on invalid JSON or
+non-object payloads, and denies tool calls that attempt to read/modify raw
+vault files, inspect NIGHTLATCH_* secret environment variables, or invoke
+bare `nightlatch ... redeem` outside `examples/redeem_wrapper.py`.
 """
 
 from __future__ import annotations
 
-import os
-import subprocess
+import json
+import re
 import sys
 
+PROTECTED_ENV_RE = re.compile(r"\bNIGHTLATCH_(TOKEN|PASSPHRASE|NEW_PASSPHRASE)\b")
+BARE_REDEEM_RE = re.compile(r"(^|[;&|\s])nightlatch\b[^;&|\n]*\bredeem\b")
+VAULT_FILE_RE = re.compile(r"(vault\.json|\.nightlatch|nightlatch-envelope)", re.IGNORECASE)
+SAFE_READONLY_CMD_RE = re.compile(
+    r"\bnightlatch\b[^;&|\n]*\b(doctor|explain|status|cutoff|audit|grant|mcp|mcp-config|completions)\b"
+)
 
-def run_with_scoped_secret(
-    state_path: str,
-    scope: str,
-    env_var: str,
-    cmd: list[str],
-    nightlatch_bin: str = "nightlatch",
-) -> int:
-    token = os.environ.get("NIGHTLATCH_TOKEN")
-    if not token:
-        print("error: NIGHTLATCH_TOKEN must be set before invoking hook", file=sys.stderr)
+
+def deny(reason: str) -> int:
+    payload = {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        }
+    }
+    sys.stdout.write(json.dumps(payload) + "\n")
+    return 0
+
+
+def evaluate_hook_event(event: object) -> str | None:
+    if not isinstance(event, dict):
+        raise ValueError("hook payload must be a JSON object")
+
+    tool_name = str(event.get("tool_name", "")).strip()
+    tool_input = event.get("tool_input")
+    if tool_input is None:
+        tool_input = {}
+    if not isinstance(tool_input, dict):
+        raise ValueError("tool_input must be a JSON object")
+
+    if tool_name in {"Read", "Edit", "MultiEdit", "Write"}:
+        path = str(tool_input.get("file_path") or tool_input.get("path") or "")
+        if VAULT_FILE_RE.search(path):
+            return "direct Read/Write on nightlatch vault files is blocked; use nightlatch doctor, explain, or MCP tools"
+        return None
+
+    if tool_name in {"Grep", "Glob"}:
+        target = f"{tool_input.get('path', '')} {tool_input.get('pattern', '')}"
+        if VAULT_FILE_RE.search(target):
+            return "searching raw nightlatch vault files is blocked"
+        return None
+
+    if tool_name == "Bash":
+        command = str(tool_input.get("command") or "")
+        if PROTECTED_ENV_RE.search(command) and "redeem_wrapper.py" not in command:
+            return "exposing NIGHTLATCH_TOKEN or passphrase environment variables in shell output is blocked"
+        if BARE_REDEEM_RE.search(command) and "redeem_wrapper.py" not in command:
+            return "bare nightlatch redeem in agent shell is blocked; use examples/redeem_wrapper.py for zero-leak injection"
+        if VAULT_FILE_RE.search(command) and not SAFE_READONLY_CMD_RE.search(command):
+            return "direct shell access to raw nightlatch vault files is blocked; use nightlatch doctor, explain, or redeem_wrapper.py"
+
+    return None
+
+
+def main() -> int:
+    raw = sys.stdin.read()
+    try:
+        event = json.loads(raw)
+        reason = evaluate_hook_event(event)
+    except Exception as exc:
+        sys.stderr.write(f"error: malformed Claude PreToolUse payload ({exc})\n")
         return 2
 
-    redeemed = subprocess.run(
-        [nightlatch_bin, "--state", state_path, "redeem", "--token", token, "--scope", scope],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if redeemed.returncode != 0:
-        sys.stderr.write(redeemed.stderr or "error: redeem refused\n")
-        return 1
-
-    secret_value = redeemed.stdout.rstrip("\r\n")
-    child_env = {
-        k: v
-        for k, v in os.environ.items()
-        if not k.startswith("NIGHTLATCH_")
-    }
-    child_env[env_var] = secret_value
-    proc = subprocess.run(cmd, env=child_env, check=False)
-    return proc.returncode
+    if reason is not None:
+        return deny(reason)
+    return 0
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 5:
-        print(
-            "usage: claude-pre-tool-use.py <state_path> <scope> <env_var> <cmd>...",
-            file=sys.stderr,
-        )
-        sys.exit(2)
-    sys.exit(run_with_scoped_secret(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]))
+    raise SystemExit(main())

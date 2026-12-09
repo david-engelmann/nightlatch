@@ -594,3 +594,111 @@ fn dk34_and_dk35_plugins_skill_and_visual_assets_verify_cleanly() {
         }
     }
 }
+
+#[test]
+fn dk34_hook_guards_vaults_and_mcp_enforces_strict_json_and_zero_lock_on_missing() {
+    let dir = temp_dir("hardening");
+    let hook = root().join("examples/hooks/claude-pre-tool-use.py");
+
+    let run_hook = |payload: &[u8]| {
+        let mut child = Command::new("python3")
+            .arg(&hook)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.as_mut().unwrap().write_all(payload).unwrap();
+        child.wait_with_output().unwrap()
+    };
+
+    let vault_read = run_hook(br#"{"tool_name":"Read","tool_input":{"file_path":"vault.json"}}"#);
+    assert_eq!(vault_read.status.code(), Some(0));
+    let vr_doc: serde_json::Value = serde_json::from_slice(&vault_read.stdout).unwrap();
+    assert_eq!(vr_doc["hookSpecificOutput"]["permissionDecision"], "deny");
+
+    let token_bash =
+        run_hook(br#"{"tool_name":"Bash","tool_input":{"command":"echo $NIGHTLATCH_TOKEN"}}"#);
+    assert_eq!(token_bash.status.code(), Some(0));
+    let tb_doc: serde_json::Value = serde_json::from_slice(&token_bash.stdout).unwrap();
+    assert_eq!(tb_doc["hookSpecificOutput"]["permissionDecision"], "deny");
+
+    let benign = run_hook(br#"{"tool_name":"Read","tool_input":{"file_path":"README.md"}}"#);
+    assert_eq!(benign.status.code(), Some(0));
+    assert!(benign.stdout.is_empty());
+
+    let bad_json = run_hook(b"{not-json");
+    assert_eq!(bad_json.status.code(), Some(2));
+
+    let dup_reply = handle_json_rpc_line(
+        r#"{"jsonrpc":"2.0","jsonrpc":"2.0","id":1,"method":"ping"}"#,
+        &StubCustody,
+        &EnvPass(""),
+        false,
+        1_700_000_000,
+    )
+    .unwrap();
+    let dup_json: serde_json::Value = serde_json::from_str(&dup_reply).unwrap();
+    assert_eq!(dup_json["error"]["code"], -32700);
+
+    let missing_state = dir.join("never-created.json");
+    let unknown_arg = handle_json_rpc_line(
+        &serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+                "name": "nightlatch_status",
+                "arguments": {"state_path": missing_state, "unexpected": true}
+            }
+        })
+        .to_string(),
+        &StubCustody,
+        &EnvPass(""),
+        false,
+        1_700_000_000,
+    )
+    .unwrap();
+    let ua_json: serde_json::Value = serde_json::from_str(&unknown_arg).unwrap();
+    assert_eq!(ua_json["error"]["code"], -32602);
+
+    let miss_status = handle_json_rpc_line(
+        &serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {
+                "name": "nightlatch_status",
+                "arguments": {"state_path": missing_state}
+            }
+        })
+        .to_string(),
+        &StubCustody,
+        &EnvPass(""),
+        false,
+        1_700_000_000,
+    )
+    .unwrap();
+    let ms_json: serde_json::Value = serde_json::from_str(&miss_status).unwrap();
+    assert_eq!(ms_json["result"]["isError"], true);
+    assert!(
+        !dir.join("never-created.json.lock").exists(),
+        "read-only MCP status must not create a lock file on a missing path"
+    );
+
+    let mut mcp_out = Vec::new();
+    let bad_utf8: &[u8] = b"\xff\xfe\n";
+    nightlatch::mcp::serve_stdio(
+        std::io::BufReader::new(bad_utf8),
+        &mut mcp_out,
+        &StubCustody,
+        &EnvPass(""),
+        false,
+        || Ok(1_700_000_000),
+    )
+    .unwrap();
+    let utf8_err: serde_json::Value = serde_json::from_slice(&mcp_out).unwrap();
+    assert_eq!(utf8_err["error"]["code"], -32700);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
