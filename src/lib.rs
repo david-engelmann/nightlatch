@@ -6,7 +6,7 @@
 //! key the custody module holds. Every change is published by atomic
 //! rename under one exclusive advisory lock, and on Unix the state
 //! file mode is gated on every open. The obligations this code
-//! answers to are DK-1 to DK-35 in CONTRACT.md.
+//! answers to are DK-1 to DK-39 in CONTRACT.md.
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
@@ -26,7 +26,11 @@ use custody::{
 use envelope::{Header, Kdf, Sealed};
 
 pub mod custody;
+pub mod doppler;
 pub mod envelope;
+pub mod exec;
+pub mod github_app;
+pub mod http;
 pub mod inspect;
 pub mod mcp;
 
@@ -49,8 +53,8 @@ pub const INSTANT_MAX: i64 = 253_402_300_799;
 pub const NAME_MAX: usize = 64;
 
 /// A typed broker error. The command line maps the variants to exit
-/// codes, caller errors and Io errors to 2, and every refusal,
-/// corruption, and permission failure to 1.
+/// codes `1` through `7` (`DK-13` and `DK-39`), returning structured JSON
+/// error envelopes when `--format json` is active.
 #[derive(Debug)]
 pub enum Error {
     /// The request itself is malformed, bad names, bad shapes, an
@@ -67,16 +71,63 @@ pub enum Error {
     Permission(String),
     /// The filesystem refused an operation the broker needed.
     Io(std::io::Error),
+    /// Headless mode refused keychain access or a missing env passphrase, DK-37.
+    InteractionRequired(String),
+    /// An upstream secret or GitHub endpoint was unreachable or answered 5xx, DK-36 / DK-38.
+    UpstreamUnavailable(String),
+    /// An upstream API rejected supplied credentials, DK-36 / DK-38.
+    UpstreamAuthFailed(String),
+    /// Requested scope, repository, or permission narrowing was missing or denied, DK-38 / DK-39.
+    ScopeDenied(String),
+    /// Operation requires an optional Cargo feature that was not compiled in, DK-38 / DK-39.
+    FeatureUnavailable(String),
+}
+
+impl Error {
+    /// Return the stable snake-case error code identifier, DK-39.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Error::Caller(_) => "caller_error",
+            Error::Io(_) => "io_error",
+            Error::Refusal(_) => "refusal",
+            Error::Redeem(_) => "redeem_refused",
+            Error::Corrupt(_) => "corrupt",
+            Error::Permission(_) => "permission_denied",
+            Error::InteractionRequired(_) => "interaction_required",
+            Error::UpstreamUnavailable(_) => "upstream_unavailable",
+            Error::UpstreamAuthFailed(_) => "upstream_auth_failed",
+            Error::ScopeDenied(_) => "scope_denied",
+            Error::FeatureUnavailable(_) => "feature_unavailable",
+        }
+    }
+
+    /// Return the documented CLI exit code (`1` through `7`), DK-13 and DK-39.
+    pub fn exit_code(&self) -> u8 {
+        match self {
+            Error::Refusal(_) | Error::Redeem(_) | Error::Corrupt(_) | Error::Permission(_) => 1,
+            Error::Caller(_) | Error::Io(_) => 2,
+            Error::InteractionRequired(_) => 3,
+            Error::UpstreamUnavailable(_) => 4,
+            Error::UpstreamAuthFailed(_) => 5,
+            Error::ScopeDenied(_) => 6,
+            Error::FeatureUnavailable(_) => 7,
+        }
+    }
 }
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::Caller(message) => write!(f, "{message}"),
-            Error::Refusal(message) => write!(f, "{message}"),
+            Error::Caller(message)
+            | Error::Refusal(message)
+            | Error::Corrupt(message)
+            | Error::Permission(message)
+            | Error::InteractionRequired(message)
+            | Error::UpstreamUnavailable(message)
+            | Error::UpstreamAuthFailed(message)
+            | Error::ScopeDenied(message)
+            | Error::FeatureUnavailable(message) => write!(f, "{message}"),
             Error::Redeem(reason) => write!(f, "redeem refused, {}", reason.word()),
-            Error::Corrupt(message) => write!(f, "{message}"),
-            Error::Permission(message) => write!(f, "{message}"),
             Error::Io(err) => write!(f, "{err}"),
         }
     }
@@ -767,7 +818,7 @@ pub fn unlock_derivation_error(err: DerivationError) -> Error {
 /// themselves here, because the refusal wording lives in the store
 /// layer where refusals are worded, and the backend diagnostic text,
 /// whose vocabulary the broker does not control, is never printed.
-fn unlock_key(sealed: &Sealed, unlock: &Unlock) -> Result<StoreKey, Error> {
+pub(crate) fn unlock_key(sealed: &Sealed, unlock: &Unlock) -> Result<StoreKey, Error> {
     match sealed.header.route {
         Route::Keychain => match unlock.custody.load_key(&sealed.header.store) {
             CustodyLoad::Key(key) => Ok(key),
@@ -803,7 +854,7 @@ fn unlock_key(sealed: &Sealed, unlock: &Unlock) -> Result<StoreKey, Error> {
 /// derived at the pinned parameters of DK-19, and the document
 /// stamp stands empty. Either way the returned header is the header
 /// every envelope this store writes will carry.
-fn establish_custody(
+pub(crate) fn establish_custody(
     route: Route,
     unlock: &Unlock,
     state: &mut State,
@@ -968,7 +1019,7 @@ fn lock_identity_holds(lock: &File, lock_path: &Path) -> std::io::Result<bool> {
     }
 }
 
-fn acquire_lock(state_path: &Path) -> Result<File, Error> {
+pub(crate) fn acquire_lock(state_path: &Path) -> Result<File, Error> {
     let mut lock_os = state_path.as_os_str().to_os_string();
     lock_os.push(".lock");
     let lock_path = PathBuf::from(lock_os);
@@ -1189,54 +1240,7 @@ impl<'a> Session<'a> {
     /// Atomically write an already rendered envelope string to a sibling
     /// temporary file and rename it over the state path.
     fn publish_rendered(&self, sealed_text: &str) -> Result<(), Error> {
-        let directory = self
-            .state_path
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| PathBuf::from("."));
-        let file_name = self
-            .state_path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let mut random = [0u8; 8];
-        fill_random(&mut random)?;
-        let temp_path = directory.join(format!(".{file_name}.tmp-{}", hex(&random)));
-        let write = (|| -> Result<(), Error> {
-            let mut options = OpenOptions::new();
-            options.create_new(true).write(true);
-            #[cfg(unix)]
-            {
-                options.mode(0o600);
-            }
-            let mut file = options
-                .open(&temp_path)
-                .map_err(|err| io_refusal(&temp_path, err))?;
-            file.write_all(sealed_text.as_bytes())
-                .map_err(|err| io_refusal(&temp_path, err))?;
-            file.write_all(b"\n")
-                .map_err(|err| io_refusal(&temp_path, err))?;
-            file.sync_all().map_err(|err| io_refusal(&temp_path, err))?;
-            Ok(())
-        })();
-        if let Err(err) = write {
-            let _ = std::fs::remove_file(&temp_path);
-            return Err(err);
-        }
-        if let Err(err) = std::fs::rename(&temp_path, &self.state_path) {
-            // A failed rename leaves the sealed temporary copy
-            // standing beside the store, audit finding DK-A4.
-            // The write-error path above already removes it, and
-            // this path owes the same cleanup before the error
-            // returns, so a failed publish leaves the directory
-            // exactly as it stood.
-            let _ = std::fs::remove_file(&temp_path);
-            return Err(io_refusal(&self.state_path, err));
-        }
-        if let Ok(dir_file) = File::open(&directory) {
-            let _ = dir_file.sync_all();
-        }
-        Ok(())
+        atomic_write_file(&self.state_path, sealed_text)
     }
 
     /// Record a refusal in the audit trail and publish it, DK-9.
@@ -1271,7 +1275,75 @@ impl<'a> Session<'a> {
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn atomic_write_file(target_path: &Path, text: &str) -> Result<(), Error> {
+    let directory = target_path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let file_name = target_path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut random = [0u8; 8];
+    fill_random(&mut random)?;
+    let temp_path = directory.join(format!(".{file_name}.tmp-{}", hex(&random)));
+    let write = (|| -> Result<(), Error> {
+        let mut options = OpenOptions::new();
+        options.create_new(true).write(true);
+        #[cfg(unix)]
+        {
+            options.mode(0o600);
+        }
+        let mut file = options
+            .open(&temp_path)
+            .map_err(|err| io_refusal(&temp_path, err))?;
+        file.write_all(text.as_bytes())
+            .map_err(|err| io_refusal(&temp_path, err))?;
+        file.write_all(b"\n")
+            .map_err(|err| io_refusal(&temp_path, err))?;
+        file.sync_all().map_err(|err| io_refusal(&temp_path, err))?;
+        Ok(())
+    })();
+    if let Err(err) = write {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(err);
+    }
+    if let Err(err) = std::fs::rename(&temp_path, target_path) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(io_refusal(target_path, err));
+    }
+    if let Ok(dir_file) = File::open(&directory) {
+        let _ = dir_file.sync_all();
+    }
+    Ok(())
+}
+
+/// Inspect a standing sealed store header's custody route without unlocking, DK-37.
+pub fn header_route(state_path: &Path) -> Result<Option<Route>, Error> {
+    let meta = match std::fs::symlink_metadata(state_path) {
+        Ok(m) => m,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(io_refusal(state_path, err)),
+    };
+    if meta.file_type().is_symlink() {
+        return Ok(None);
+    }
+    check_state_permissions(&meta)?;
+    let text = Zeroizing::new(std::fs::read_to_string(state_path).map_err(|err| {
+        if err.kind() == std::io::ErrorKind::InvalidData {
+            Error::Corrupt("the state file is not valid UTF-8 text".to_string())
+        } else {
+            io_refusal(state_path, err)
+        }
+    })?);
+    if !envelope::names_envelope(&text) {
+        return Ok(None);
+    }
+    let sealed = envelope::parse_envelope(&text)?;
+    Ok(Some(sealed.header.route))
+}
+
+pub(crate) fn hex(bytes: &[u8]) -> String {
     const NIBBLES: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
