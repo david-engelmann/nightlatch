@@ -3,8 +3,8 @@
 ## Release archive verification
 
 ```sh
-curl -fsSLO https://github.com/david-engelmann/nightlatch/releases/download/v0.4.1/nightlatch-v0.4.1-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/david-engelmann/nightlatch/releases/download/v0.4.1/SHA256SUMS.txt
+curl -fsSLO https://github.com/david-engelmann/nightlatch/releases/download/v0.5.0/nightlatch-v0.5.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/david-engelmann/nightlatch/releases/download/v0.5.0/SHA256SUMS.txt
 sha256sum -c --ignore-missing SHA256SUMS.txt
 ```
 

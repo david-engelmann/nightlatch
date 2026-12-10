@@ -4,7 +4,7 @@ set -eu
 
 REPO="david-engelmann/nightlatch"
 BIN_NAME="nightlatch"
-VERSION="v0.4.1"
+VERSION="v0.5.0"
 BASE_URL=""
 BIN_DIR=""
 TARGET_OVERRIDE=""
@@ -14,7 +14,7 @@ usage() {
 Usage: install.sh [options]
 
 Options:
-  --version TAG     Release tag to install (default: v0.4.1)
+  --version TAG     Release tag to install (default: v0.5.0)
   --bin-dir DIR     Destination directory for binary (default: ~/.cargo/bin)
   --base-url URL    Override release download base URL (for offline or mirror testing)
   --target TRIPLE   Override target triple detection

@@ -1,28 +1,27 @@
 class Nightlatch < Formula
   desc "Encrypted capability secrets broker for autonomous agents"
   homepage "https://david-engelmann.github.io/nightlatch/"
-  version "0.4.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/david-engelmann/nightlatch/releases/download/v0.4.1/nightlatch-v0.4.1-aarch64-apple-darwin.tar.gz"
-      sha256 "6678917769a07103bd6362912529ad0421902ba54a5d6572223adb7043d776eb"
+      url "https://github.com/david-engelmann/nightlatch/releases/download/v0.5.0/nightlatch-v0.5.0-aarch64-apple-darwin.tar.gz"
+      sha256 "PLACEHOLDER_SHA256_AARCH64_APPLE_DARWIN"
     end
     on_intel do
-      url "https://github.com/david-engelmann/nightlatch/releases/download/v0.4.1/nightlatch-v0.4.1-x86_64-apple-darwin.tar.gz"
-      sha256 "0c199fda6bfb877ad2375e4d0bddac0c397af982d5a1cc4dd8e35cc6ea8a8322"
+      url "https://github.com/david-engelmann/nightlatch/releases/download/v0.5.0/nightlatch-v0.5.0-x86_64-apple-darwin.tar.gz"
+      sha256 "PLACEHOLDER_SHA256_X86_64_APPLE_DARWIN"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/david-engelmann/nightlatch/releases/download/v0.4.1/nightlatch-v0.4.1-aarch64-unknown-linux-gnu.tar.gz"
-      sha256 "6d354721c8a9fab17fa34c7a4db9642843e951d57a7a7721431fea517f6d8fbe"
+      url "https://github.com/david-engelmann/nightlatch/releases/download/v0.5.0/nightlatch-v0.5.0-aarch64-unknown-linux-gnu.tar.gz"
+      sha256 "PLACEHOLDER_SHA256_AARCH64_UNKNOWN_LINUX_GNU"
     end
     on_intel do
-      url "https://github.com/david-engelmann/nightlatch/releases/download/v0.4.1/nightlatch-v0.4.1-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "58a1326853668f83dda7644248d0e1e9c07013e8b9f62cb163525893e80b715c"
+      url "https://github.com/david-engelmann/nightlatch/releases/download/v0.5.0/nightlatch-v0.5.0-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "PLACEHOLDER_SHA256_X86_64_UNKNOWN_LINUX_GNU"
     end
   end
 

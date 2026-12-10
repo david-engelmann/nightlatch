@@ -13,7 +13,7 @@
 [![Crates.io](https://img.shields.io/crates/v/nightlatch)](https://crates.io/crates/nightlatch)
 [![Docs.rs](https://img.shields.io/docsrs/nightlatch)](https://docs.rs/nightlatch)
 [![Handbook](https://img.shields.io/badge/handbook-mdBook-blue)](https://david-engelmann.github.io/nightlatch/)
-[![Release v0.4.1](https://img.shields.io/github/v/release/david-engelmann/nightlatch)](https://github.com/david-engelmann/nightlatch/releases/tag/v0.4.1)
+[![Release v0.5.0](https://img.shields.io/github/v/release/david-engelmann/nightlatch)](https://github.com/david-engelmann/nightlatch/releases/tag/v0.5.0)
 [![Rust 1.91+](https://img.shields.io/badge/rust-1.91%2B-orange.svg)](https://www.rust-lang.org)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -51,7 +51,7 @@ Measured against a release build with `cargo run --release --locked --example be
 
 | Property | Nightlatch guarantee | Verification evidence |
 | --- | --- | --- |
-| Secret isolation | Raw secret values and tokens never enter status JSON, `audit`, `doctor`, `explain`, or `mcp` output | Tested across `DK-1` to `DK-35` |
+| Secret isolation | Raw secret values and tokens never enter status JSON, `audit`, `doctor`, `explain`, or `mcp` output | Tested across `DK-1` to `DK-39` |
 | Tamper detection | Envelope header binds `payload`, `route`, `store`, and `kdf` as `XChaCha20-Poly1305` AAD | Bit-flip and swap pins |
 | Permission gate | Refuses any existing Unix state file with group or world access (`mode & 0o077 != 0`) | `0o644` refusal pins |
 | Instant run kill | `cutoff --run <id>` terminates every live token tagged to a run under exclusive flock | Concurrency and post-cutoff pins |
@@ -105,13 +105,13 @@ cargo binstall nightlatch
 macOS and Linux SHA-256 verified release binary installer
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/david-engelmann/nightlatch/v0.4.1/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/david-engelmann/nightlatch/v0.5.0/install.sh | sh
 ```
 
 Windows PowerShell
 
 ```powershell
-powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/david-engelmann/nightlatch/v0.4.1/install.ps1 | iex"
+powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/david-engelmann/nightlatch/v0.5.0/install.ps1 | iex"
 ```
 
 Homebrew tap
@@ -126,7 +126,7 @@ Build directly from source in a local checkout
 cargo install --path .
 ```
 
-Prebuilt release tarballs, Windows zip archives, and `SHA256SUMS.txt` live on [the v0.4.1 GitHub Release](https://github.com/david-engelmann/nightlatch/releases/tag/v0.4.1).
+Prebuilt release tarballs, Windows zip archives, and `SHA256SUMS.txt` live on [the v0.5.0 GitHub Release](https://github.com/david-engelmann/nightlatch/releases/tag/v0.5.0).
 
 ## Architecture
 
@@ -150,7 +150,7 @@ Every `nightlatch-envelope/1` file stores its key custody route (`keychain` or `
 
 ## MCP Server and AI Client Plugins
 
-Nightlatch `v0.4.1` includes a strict non-secret local stdio MCP server (`nightlatch mcp`), client setup generators, multi-client AI plugin manifests, an operator skill, and pre-tool hook recipes. Raw credential values can never be enrolled, read, or redeemed over MCP.
+Nightlatch `v0.5.0` includes a strict non-secret local stdio MCP server (`nightlatch mcp`), client setup generators, multi-client AI plugin manifests, an operator skill, pre-tool hook recipes, and non-interactive CI secret execution (`--headless`, `--format json`, `exec --source vault|doppler|github-app`). Raw credential values can never be enrolled, read, or redeemed over MCP.
 
 ```text
 /plugin install nightlatch --marketplace david-engelmann/nightlatch
@@ -167,7 +167,7 @@ Nightlatch `v0.4.1` includes a strict non-secret local stdio MCP server (`nightl
 
 ## Usage
 
-The CLI supports enrolling from `--value-file`, `status`, scoped `grant` minting (`--ttl 1..86400`), `redeem`, `doctor`, `explain`, `revoke`, `cutoff --run`, `rotate`, `replace`, `retire`, `rekey`, and `audit`. Every worked flow below runs cleanly against synthetic credentials with `NIGHTLATCH_PASSPHRASE` set in the environment.
+The CLI supports enrolling from `--value-file`, `status`, scoped `grant` minting (`--ttl 1..86400`), `redeem`, `exec`, `doctor`, `explain`, `revoke`, `cutoff --run`, `rotate`, `replace`, `retire`, `rekey`, and `audit` alongside global `--headless` and `--format json` flags. Every worked flow below runs cleanly against synthetic credentials with `NIGHTLATCH_PASSPHRASE` set in the environment.
 
 ### Enrolling, granting, explaining, and cutting off a run
 
@@ -230,7 +230,7 @@ nightlatch completions zsh > _nightlatch
 
 ![nightlatch safety stack](docs/assets/safety-stack.svg)
 
-Nightlatch runs standalone with zero dependencies on sibling tools. In hosts combining the full four-tool suite, `arvin` tracks run liveness across `warn` to `kill` stages, `ironpost` filters proposed shell and file and network calls, `nightlatch` releases one short-TTL secret only to admitted invocations (and triggers `cutoff --run` on escalation), and `mayflybox` isolates child execution inside an ephemeral sandbox.
+Nightlatch runs standalone with zero dependencies on sibling tools. In hosts combining the full four-tool suite, `arvin` tracks run liveness across `warn` to `kill` stages, `ironpost` filters proposed shell and file and network calls, `nightlatch` releases one short-TTL secret only to admitted invocations (and triggers `cutoff --run` on escalation), and `mayflybox` isolates child execution inside an ephemeral sandbox. See [Defense-in-Depth Integration](https://david-engelmann.github.io/arvin/integration.html) and [book/src/compose.md](book/src/compose.md) for the runnable end-to-end suite composition recipe.
 
 ## Guides and examples
 
@@ -249,7 +249,7 @@ The broker, custody seam, `XChaCha20-Poly1305` envelope encryption, `doctor` ins
 
 Nightlatch executes no agent tool calls itself. Callers and wrapper scripts such as `examples/redeem_wrapper.py` present scoped bearer tokens, inject redeemed secrets into child process environments, scrub broker variables before execution, and call `cutoff` when stopping a run.
 
-The contract lives in [CONTRACT.md](CONTRACT.md), where obligations DK-1 to DK-35 state the custody model, authenticated envelope format, atomic rekey, operator guide, runnable examples, adaptive visual assets, supply-chain and cross-platform distribution, `doctor` and `explain`, non-secret MCP server and multi-client plugins, `v0.4.0` brand media and terminal demo capture, and twelve-chapter operator handbook. Full worktree checks, cold `git archive` extraction verification, `cargo deny`, and codepoint typography scans run before release.
+The contract lives in [CONTRACT.md](CONTRACT.md), where obligations DK-1 to DK-39 state the custody model, authenticated envelope format, atomic rekey, operator guide, runnable examples, adaptive visual assets, supply-chain and cross-platform distribution, `doctor` and `explain`, non-secret MCP server and multi-client plugins, brand media and terminal demo capture, twelve-chapter operator handbook, Doppler and feature-gated GitHub App token minting, headless CI mode, and structured JSON error codes. Full worktree checks, cold `git archive` extraction verification, `cargo deny`, and codepoint typography scans run before release.
 
 The remote seed was verified on 2026-11-02 against the staged seed, and its commit is `08a05b881350c6ca5eb8a42af28d25f194c6d039`, a parentless commit holding exactly `README.md` and `LICENSE` and `.gitignore`.
 
