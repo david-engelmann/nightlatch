@@ -805,7 +805,7 @@ fn decode_b64url(input: &str) -> Vec<u8> {
         padded.push(b'=');
     }
     let mut out = Vec::new();
-    for c in padded.chunks_exact(4) {
+    for c in padded.as_chunks::<4>().0 {
         let a = val(c[0]);
         let b = val(c[1]);
         out.push((a << 2) | (b >> 4));
