@@ -1,6 +1,6 @@
 {
   "name": "nightlatch",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Zero-secret capability broker inspector and run cutoff MCP server for nightlatch-envelope/1 credential vaults.",
   "author": {
     "name": "david-engelmann",

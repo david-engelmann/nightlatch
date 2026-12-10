@@ -5,7 +5,7 @@ resolver = "2"
 
 [package]
 name = "nightlatch"
-version = "0.4.1"
+version = "0.5.0"
 edition = "2021"
 rust-version = "1.91"
 default-run = "nightlatch"
@@ -37,6 +37,7 @@ path = "src/bin/nightlatch.rs"
 
 [features]
 custody-fixture = []
+rs256 = ["dep:aws-lc-rs", "dep:rustls", "dep:rustls-pki-types", "dep:webpki-roots"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -48,6 +49,10 @@ argon2 = "0.5"
 zeroize = "1"
 chacha20poly1305 = "0.10"
 rpassword = "7"
+aws-lc-rs = { version = "1", optional = true }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"], optional = true }
+rustls-pki-types = { version = "1", optional = true }
+webpki-roots = { version = "1", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
@@ -56,7 +61,10 @@ keyring = { version = "3", features = ["apple-native"] }
 keyring = { version = "3", features = ["windows-native"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "3", features = ["sync-secret-service"] }
+keyring = { version = "3", features = ["sync-secret-service", "vendored"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 nightlatch = { path = ".", features = ["custody-fixture"] }

@@ -4,7 +4,7 @@ Thank you for contributing to `nightlatch`. Read [README.md](README.md), [CONTRA
 
 ## Toolchain and prerequisites
 
-Install Rust `1.91` or newer and Python `3.9` or newer (used by the CLI walkthrough and `examples/redeem_wrapper.py`). On Linux, also install `libdbus-1-dev` and `pkg-config` so the Secret Service custody target compiles cleanly.
+Install Rust `1.91` or newer and Python `3.9` or newer (used by the CLI walkthrough and `examples/redeem_wrapper.py`). On Linux, `keyring` builds D-Bus Secret Service transport cleanly with its `vendored` feature (no system `libdbus-1-dev` header package is needed at build or runtime), and adding `--features rs256` requires a C toolchain (`cc` and `cmake`) for `aws-lc-rs`.
 
 ## Contract-first workflow
 

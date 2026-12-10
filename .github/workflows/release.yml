@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing release tag to build and publish, for example v0.4.1"
+        description: "Existing release tag to build and publish, for example v0.5.0"
         required: false
         type: string
 
@@ -39,8 +39,6 @@ jobs:
         with:
           toolchain: "1.91.1"
           components: rustfmt, clippy
-      - name: Install the Secret Service system libraries
-        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
       - name: Verify manifest version parity and tag match
         env:
           REF_TYPE: ${{ github.ref_type }}
@@ -143,9 +141,6 @@ jobs:
         with:
           toolchain: "1.91.1"
           targets: ${{ matrix.target }}
-      - name: Install Linux Secret Service headers
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
       - name: Install zigbuild toolchain for glibc 2.28 compatibility on Linux
         if: runner.os == 'Linux'
         shell: bash
@@ -158,9 +153,9 @@ jobs:
         run: |
           if [ "$(uname -s)" = "Linux" ]; then
             export PATH="$HOME/.local/bin:$PATH"
-            cargo zigbuild --release --locked --bin nightlatch --target "${TARGET_TRIPLE}.2.28"
+            cargo zigbuild --release --locked --features rs256 --bin nightlatch --target "${TARGET_TRIPLE}.2.28"
           else
-            cargo build --release --locked --bin nightlatch --target "$TARGET_TRIPLE"
+            cargo build --release --locked --features rs256 --bin nightlatch --target "$TARGET_TRIPLE"
           fi
           python - <<'PY'
           import hashlib, os, pathlib, tarfile, tomllib, zipfile
@@ -218,8 +213,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: "1.91.1"
-      - name: Install the Secret Service system libraries
-        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
       - name: Check whether nightlatch version is already published on crates.io
         id: check_crates
         env:
