@@ -174,11 +174,11 @@ fn prose_scanner_rejects_colons_semicolons_and_table_prose_punctuation() {
 
 #[test]
 fn lib_doc_contract_and_guide_satisfy_dk30() {
-    // Mechanical update for obligation DK-35 extending the documented span in src/lib.rs to DK-1..DK-35.
+    // Mechanical update for DK-39 extending the documented span in src/lib.rs to DK-1..DK-39.
     let lib_rs = std::fs::read_to_string(repo_root().join("src/lib.rs")).expect("src/lib.rs");
     assert!(
-        lib_rs.contains("DK-1 to DK-35 in CONTRACT.md"),
-        "src/lib.rs must name the full obligation range DK-1 to DK-35"
+        lib_rs.contains("DK-1 to DK-39 in CONTRACT.md"),
+        "src/lib.rs must name the full obligation range DK-1 to DK-39"
     );
     assert!(!lib_rs.contains("DK-1 to DK-28"));
     assert!(!lib_rs.contains("DK-1 to DK-31"));
@@ -243,10 +243,10 @@ fn readme_install_avoids_third_party_bare_crate_and_links_guides() {
     assert_clean_prose(&readme_path, &readme);
     assert_sanitized(&readme_path, &readme);
 
-    // Mechanical consequence of v0.4.1 patch release parity.
+    // Mechanical consequence of v0.5.0 release parity.
     for required in [
-        "[![Release v0.4.1](https://img.shields.io/github/v/release/david-engelmann/nightlatch)](https://github.com/david-engelmann/nightlatch/releases/tag/v0.4.1)",
-        "[the v0.4.1 GitHub Release](https://github.com/david-engelmann/nightlatch/releases/tag/v0.4.1)",
+        "[![Release v0.5.0](https://img.shields.io/github/v/release/david-engelmann/nightlatch)](https://github.com/david-engelmann/nightlatch/releases/tag/v0.5.0)",
+        "[the v0.5.0 GitHub Release](https://github.com/david-engelmann/nightlatch/releases/tag/v0.5.0)",
         "cargo install nightlatch",
         "cargo binstall nightlatch",
         "install.sh",
@@ -379,9 +379,9 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
     let hero_svg =
         std::fs::read_to_string(repo_root().join("docs/assets/hero.svg")).expect("hero.svg");
     assert!(!hero_svg.contains("state hash"));
-    // Mechanical consequence of v0.4.1 patch release parity.
+    // Mechanical consequence of v0.5.0 release parity.
     assert!(
-        hero_svg.contains(">v0.4.1</text>")
+        hero_svg.contains(">v0.5.0</text>")
             && !hero_svg.contains("v0.2.")
             && !hero_svg.contains("v0.3.")
             && hero_svg.contains("nightlatch")
@@ -432,7 +432,7 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
     assert_sanitized(&contrib_path, &contrib);
     for needle in [
         "1.91",
-        "libdbus-1-dev",
+        "vendored",
         "CONTRACT.md",
         "Signed-off-by",
         "cargo test --locked",
@@ -703,8 +703,8 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
                 "name: Bug report",
                 "SECURITY.md",
                 "nightlatch --version",
-                // Mechanical consequence of v0.4.1 patch release parity.
-                "placeholder: \"nightlatch 0.4.1\"",
+                // Mechanical consequence of v0.5.0 release parity.
+                "placeholder: \"nightlatch 0.5.0\"",
             ][..],
         ),
         (
