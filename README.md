@@ -56,6 +56,7 @@ Measured against a release build with `cargo run --release --locked --example be
 | Permission gate | Refuses any existing Unix state file with group or world access (`mode & 0o077 != 0`) | `0o644` refusal pins |
 | Instant run kill | `cutoff --run <id>` terminates every live token tagged to a run under exclusive flock | Concurrency and post-cutoff pins |
 | Zero runtime vendor lock | Core crate requires zero cloud accounts, network sockets, or sibling binaries | `cargo deny` clean |
+| Post-quantum cryptography | Symmetric-only design with zero Shor-vulnerable asymmetric keys, using 256-bit XChaCha20-Poly1305 keys, 192-bit nonces, Argon2id 256-bit KDF, and 256-bit CSPRNG capability tokens | Verified in src/custody.rs, src/envelope.rs, and src/lib.rs |
 
 ## Quickstart
 
