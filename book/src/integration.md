@@ -22,3 +22,5 @@ NIGHTLATCH_TOKEN=$GRANT_TOKEN \
   --env-var STORAGE_TOKEN \
   -- mayflybox run --root /tmp/mayfly-runs --allow-env STORAGE_TOKEN --allow-env PATH -- /usr/bin/env
 ```
+
+For the complete runnable four-tool harness verified on Ubuntu 24.04 across `arvin`, `ironpost`, `nightlatch`, and `mayflybox`, follow [Four-Tool Suite Composition](https://david-engelmann.github.io/mayflybox/suite-composition.html) and [`examples/suite-composition/run.py`](https://github.com/david-engelmann/mayflybox/blob/main/examples/suite-composition/run.py).

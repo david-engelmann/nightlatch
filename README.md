@@ -230,7 +230,7 @@ nightlatch completions zsh > _nightlatch
 
 ![nightlatch safety stack](docs/assets/safety-stack.svg)
 
-Nightlatch runs standalone with zero dependencies on sibling tools. In hosts combining the full four-tool suite, `arvin` tracks run liveness across `warn` to `kill` stages, `ironpost` filters proposed shell and file and network calls, `nightlatch` releases one short-TTL secret only to admitted invocations (and triggers `cutoff --run` on escalation), and `mayflybox` isolates child execution inside an ephemeral sandbox. See [Defense-in-Depth Integration](https://david-engelmann.github.io/arvin/integration.html) and [book/src/compose.md](book/src/compose.md) for the runnable end-to-end suite composition recipe.
+Nightlatch runs standalone with zero dependencies on sibling tools. In hosts combining the full four-tool suite, `arvin` tracks run liveness across `warn` to `kill` stages, `ironpost` filters proposed shell and file and network calls, `nightlatch` releases one short-TTL secret only to admitted invocations (and triggers `cutoff --run` on escalation), and `mayflybox` isolates child execution inside an ephemeral sandbox. See [Four-Tool Suite Composition](https://david-engelmann.github.io/mayflybox/suite-composition.html), [book/src/compose.md](book/src/compose.md), and [`examples/suite-composition/run.py`](https://github.com/david-engelmann/mayflybox/blob/main/examples/suite-composition/run.py) for the runnable end-to-end suite composition recipe.
 
 ## Guides and examples
 
