@@ -43,7 +43,9 @@ pub(crate) fn read_fd_utf8(fd: i32, label: &str) -> Result<Zeroizing<String>, Er
     use std::os::unix::io::FromRawFd;
 
     if fd < 0 {
-        return Err(Error::Caller(format!("the {label} file descriptor must be non-negative")));
+        return Err(Error::Caller(format!(
+            "the {label} file descriptor must be non-negative"
+        )));
     }
     let dup_fd = unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 0) };
     if dup_fd < 0 {
@@ -52,9 +54,8 @@ pub(crate) fn read_fd_utf8(fd: i32, label: &str) -> Result<Zeroizing<String>, Er
     let mut file = unsafe { std::fs::File::from_raw_fd(dup_fd) };
     let mut buf = Zeroizing::new(Vec::new());
     file.read_to_end(&mut buf)?;
-    let text = String::from_utf8(buf.to_vec()).map_err(|_| {
-        Error::Caller(format!("the {label} descriptor payload is not valid UTF-8"))
-    })?;
+    let text = String::from_utf8(buf.to_vec())
+        .map_err(|_| Error::Caller(format!("the {label} descriptor payload is not valid UTF-8")))?;
     Ok(Zeroizing::new(text))
 }
 
@@ -121,9 +122,14 @@ pub fn fetch_secret(
     config: Option<&str>,
 ) -> Result<Zeroizing<String>, Error> {
     if secret_name.is_empty() {
-        return Err(Error::Caller("the Doppler --secret name must not be empty".to_string()));
+        return Err(Error::Caller(
+            "the Doppler --secret name must not be empty".to_string(),
+        ));
     }
-    let mut query = format!("/v3/configs/config/secret?name={}", percent_encode(secret_name));
+    let mut query = format!(
+        "/v3/configs/config/secret?name={}",
+        percent_encode(secret_name)
+    );
     if let Some(p) = project {
         query.push_str(&format!("&project={}", percent_encode(p)));
     }

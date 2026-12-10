@@ -53,35 +53,41 @@ fn parse_url(raw: &str) -> Result<ParsedUrl, Error> {
         ));
     }
 
-    let (host, port) = if let Some(bracket_end) = authority.strip_prefix('[').and_then(|s| s.find(']')) {
-        let host_inner = &authority[1..1 + bracket_end];
-        let after = &authority[1 + bracket_end + 1..];
-        let port = if let Some(p) = after.strip_prefix(':') {
-            p.parse::<u16>()
-                .map_err(|_| Error::Caller("the upstream URL carries an invalid port".to_string()))?
-        } else if after.is_empty() {
-            if https { 443 } else { 80 }
+    let (host, port) =
+        if let Some(bracket_end) = authority.strip_prefix('[').and_then(|s| s.find(']')) {
+            let host_inner = &authority[1..1 + bracket_end];
+            let after = &authority[1 + bracket_end + 1..];
+            let port = if let Some(p) = after.strip_prefix(':') {
+                p.parse::<u16>().map_err(|_| {
+                    Error::Caller("the upstream URL carries an invalid port".to_string())
+                })?
+            } else if after.is_empty() {
+                if https {
+                    443
+                } else {
+                    80
+                }
+            } else {
+                return Err(Error::Caller(
+                    "the upstream URL carries an invalid authority".to_string(),
+                ));
+            };
+            (host_inner.to_string(), port)
+        } else if let Some(colon) = authority.rfind(':') {
+            let h = &authority[..colon];
+            let p = &authority[colon + 1..];
+            if h.is_empty() || h.contains(':') {
+                return Err(Error::Caller(
+                    "the upstream URL carries an invalid host".to_string(),
+                ));
+            }
+            let port = p.parse::<u16>().map_err(|_| {
+                Error::Caller("the upstream URL carries an invalid port".to_string())
+            })?;
+            (h.to_string(), port)
         } else {
-            return Err(Error::Caller(
-                "the upstream URL carries an invalid authority".to_string(),
-            ));
+            (authority.to_string(), if https { 443 } else { 80 })
         };
-        (host_inner.to_string(), port)
-    } else if let Some(colon) = authority.rfind(':') {
-        let h = &authority[..colon];
-        let p = &authority[colon + 1..];
-        if h.is_empty() || h.contains(':') {
-            return Err(Error::Caller(
-                "the upstream URL carries an invalid host".to_string(),
-            ));
-        }
-        let port = p
-            .parse::<u16>()
-            .map_err(|_| Error::Caller("the upstream URL carries an invalid port".to_string()))?;
-        (h.to_string(), port)
-    } else {
-        (authority.to_string(), if https { 443 } else { 80 })
-    };
 
     if !https && !is_loopback_host(&host) {
         return Err(Error::Caller(
@@ -190,9 +196,9 @@ fn write_and_read_http<S: Read + Write>(
     let mut chunked = false;
     loop {
         let mut line = String::new();
-        reader
-            .read_line(&mut line)
-            .map_err(|err| Error::UpstreamUnavailable(format!("upstream header read failed, {err}")))?;
+        reader.read_line(&mut line).map_err(|err| {
+            Error::UpstreamUnavailable(format!("upstream header read failed, {err}"))
+        })?;
         let trimmed = line.trim_end_matches(['\r', '\n']);
         if trimmed.is_empty() {
             break;
@@ -217,16 +223,16 @@ fn write_and_read_http<S: Read + Write>(
             ));
         }
         let mut buf = Zeroizing::new(vec![0u8; len]);
-        reader
-            .read_exact(&mut buf)
-            .map_err(|err| Error::UpstreamUnavailable(format!("upstream body read failed, {err}")))?;
+        reader.read_exact(&mut buf).map_err(|err| {
+            Error::UpstreamUnavailable(format!("upstream body read failed, {err}"))
+        })?;
         buf
     } else {
         let mut buf = Zeroizing::new(Vec::new());
         let mut limited = reader.take((MAX_RESPONSE_BYTES + 1) as u64);
-        limited
-            .read_to_end(&mut buf)
-            .map_err(|err| Error::UpstreamUnavailable(format!("upstream body read failed, {err}")))?;
+        limited.read_to_end(&mut buf).map_err(|err| {
+            Error::UpstreamUnavailable(format!("upstream body read failed, {err}"))
+        })?;
         if buf.len() > MAX_RESPONSE_BYTES {
             return Err(Error::UpstreamUnavailable(
                 "upstream response exceeded size limit".to_string(),
@@ -248,15 +254,10 @@ fn read_chunked<R: BufRead>(reader: &mut R) -> Result<Zeroizing<Vec<u8>>, Error>
     let mut out = Zeroizing::new(Vec::new());
     loop {
         let mut size_line = String::new();
-        reader
-            .read_line(&mut size_line)
-            .map_err(|err| Error::UpstreamUnavailable(format!("upstream chunk read failed, {err}")))?;
-        let hex_len = size_line
-            .trim()
-            .split(';')
-            .next()
-            .unwrap_or("")
-            .trim();
+        reader.read_line(&mut size_line).map_err(|err| {
+            Error::UpstreamUnavailable(format!("upstream chunk read failed, {err}"))
+        })?;
+        let hex_len = size_line.trim().split(';').next().unwrap_or("").trim();
         let len = usize::from_str_radix(hex_len, 16).map_err(|_| {
             Error::UpstreamUnavailable("upstream returned invalid chunk encoding".to_string())
         })?;
@@ -270,13 +271,13 @@ fn read_chunked<R: BufRead>(reader: &mut R) -> Result<Zeroizing<Vec<u8>>, Error>
         }
         let start = out.len();
         out.resize(start + len, 0);
-        reader
-            .read_exact(&mut out[start..])
-            .map_err(|err| Error::UpstreamUnavailable(format!("upstream chunk data failed, {err}")))?;
+        reader.read_exact(&mut out[start..]).map_err(|err| {
+            Error::UpstreamUnavailable(format!("upstream chunk data failed, {err}"))
+        })?;
         let mut crlf = [0u8; 2];
-        reader
-            .read_exact(&mut crlf)
-            .map_err(|err| Error::UpstreamUnavailable(format!("upstream chunk trailer failed, {err}")))?;
+        reader.read_exact(&mut crlf).map_err(|err| {
+            Error::UpstreamUnavailable(format!("upstream chunk trailer failed, {err}"))
+        })?;
     }
     Ok(out)
 }
@@ -316,7 +317,9 @@ pub fn request(
             let server_name = rustls_pki_types::ServerName::try_from(parsed.host.clone())
                 .map_err(|_| Error::Caller("invalid TLS server hostname".to_string()))?;
             let conn = rustls::ClientConnection::new(std::sync::Arc::new(config), server_name)
-                .map_err(|err| Error::UpstreamUnavailable(format!("TLS handshake init failed, {err}")))?;
+                .map_err(|err| {
+                    Error::UpstreamUnavailable(format!("TLS handshake init failed, {err}"))
+                })?;
             let tcp = connect_tcp(&parsed.host, parsed.port)?;
             let mut tls = rustls::StreamOwned::new(conn, tcp);
             write_and_read_http(

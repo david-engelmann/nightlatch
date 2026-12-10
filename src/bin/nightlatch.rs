@@ -51,10 +51,7 @@ impl RunOutcome {
 }
 
 fn sniff_output_format(args: &[String]) -> OutputFormat {
-    let limit = args
-        .iter()
-        .position(|a| a == "--")
-        .unwrap_or(args.len());
+    let limit = args.iter().position(|a| a == "--").unwrap_or(args.len());
     let mut i = 0usize;
     while i < limit {
         if args[i] == "--format" {
@@ -530,7 +527,10 @@ fn run_doctor_command(
             }
             "--state" if default_state.is_none() && state.is_none() => {
                 let value = rest.get(index + 1).ok_or_else(missing_option_value)?;
-                if matches!(value.as_str(), "--json" | "--state" | "--route" | "--format") {
+                if matches!(
+                    value.as_str(),
+                    "--json" | "--state" | "--route" | "--format"
+                ) {
                     return Err(missing_option_value());
                 }
                 state = Some(PathBuf::from(value));
@@ -575,7 +575,13 @@ fn run_explain_command(
                 let value = rest.get(index + 1).ok_or_else(missing_option_value)?;
                 if matches!(
                     value.as_str(),
-                    "--state" | "--route" | "--token" | "--grant-id" | "--scope" | "--pretty" | "--format"
+                    "--state"
+                        | "--route"
+                        | "--token"
+                        | "--grant-id"
+                        | "--scope"
+                        | "--pretty"
+                        | "--format"
                 ) {
                     return Err(missing_option_value());
                 }
@@ -591,7 +597,13 @@ fn run_explain_command(
                 let value = rest.get(index + 1).ok_or_else(missing_option_value)?;
                 if matches!(
                     value.as_str(),
-                    "--state" | "--route" | "--token" | "--grant-id" | "--scope" | "--pretty" | "--format"
+                    "--state"
+                        | "--route"
+                        | "--token"
+                        | "--grant-id"
+                        | "--scope"
+                        | "--pretty"
+                        | "--format"
                 ) {
                     return Err(missing_option_value());
                 }
@@ -602,7 +614,13 @@ fn run_explain_command(
                 let value = rest.get(index + 1).ok_or_else(missing_option_value)?;
                 if matches!(
                     value.as_str(),
-                    "--state" | "--route" | "--token" | "--grant-id" | "--scope" | "--pretty" | "--format"
+                    "--state"
+                        | "--route"
+                        | "--token"
+                        | "--grant-id"
+                        | "--scope"
+                        | "--pretty"
+                        | "--format"
                 ) {
                     return Err(missing_option_value());
                 }
@@ -613,7 +631,13 @@ fn run_explain_command(
                 let value = rest.get(index + 1).ok_or_else(missing_option_value)?;
                 if matches!(
                     value.as_str(),
-                    "--state" | "--route" | "--token" | "--grant-id" | "--scope" | "--pretty" | "--format"
+                    "--state"
+                        | "--route"
+                        | "--token"
+                        | "--grant-id"
+                        | "--scope"
+                        | "--pretty"
+                        | "--format"
                 ) {
                     return Err(missing_option_value());
                 }
@@ -652,7 +676,9 @@ fn run_explain_command(
     format_json(&report, pretty)
 }
 
-fn parse_doppler_token_source(options: &Options) -> Result<nightlatch::doppler::TokenSource, Error> {
+fn parse_doppler_token_source(
+    options: &Options,
+) -> Result<nightlatch::doppler::TokenSource, Error> {
     let file = options.one("--doppler-token-file")?;
     let fd_str = options.one("--doppler-token-fd")?;
     match (file, fd_str) {
@@ -661,9 +687,9 @@ fn parse_doppler_token_source(options: &Options) -> Result<nightlatch::doppler::
         )),
         (Some(p), None) => Ok(nightlatch::doppler::TokenSource::File(PathBuf::from(p))),
         (None, Some(fd_raw)) => {
-            let fd: i32 = fd_raw
-                .parse()
-                .map_err(|_| caller("--doppler-token-fd must be a valid file descriptor integer"))?;
+            let fd: i32 = fd_raw.parse().map_err(|_| {
+                caller("--doppler-token-fd must be a valid file descriptor integer")
+            })?;
             Ok(nightlatch::doppler::TokenSource::Fd(fd))
         }
         (None, None) => Ok(nightlatch::doppler::TokenSource::Env),
@@ -768,7 +794,9 @@ fn run_exec_command(
                 custody: &*backend,
                 passphrase: &passphrase,
             };
-            let secret = Zeroizing::new(nightlatch::redeem(state_path, &unlock, &token, &scope, now)?);
+            let secret = Zeroizing::new(nightlatch::redeem(
+                state_path, &unlock, &token, &scope, now,
+            )?);
             let code = nightlatch::exec::run_child_with_secret(&env_var, secret, command)?;
             Ok(RunOutcome::exit(code as u8))
         }
@@ -858,7 +886,9 @@ fn run_exec_command(
                     enforce_headless_store(headless, Some(state_path), route_opt, None, false)?;
                 }
             } else if run_opt.is_some() {
-                return Err(caller("tracking --run on github-app exec requires --state PATH"));
+                return Err(caller(
+                    "tracking --run on github-app exec requires --state PATH",
+                ));
             }
 
             let now = now_seconds()?;
@@ -875,7 +905,9 @@ fn run_exec_command(
             let revoke_copy = minted.token.clone();
 
             #[cfg(feature = "rs256")]
-            let tracked_id = if let (Some(state_path), Some(run_id)) = (state_opt.as_deref(), run_opt.as_deref()) {
+            let tracked_id = if let (Some(state_path), Some(run_id)) =
+                (state_opt.as_deref(), run_opt.as_deref())
+            {
                 let backend = platform_backend(headless);
                 let passphrase =
                     make_passphrase_provider(headless, "NIGHTLATCH_PASSPHRASE", "passphrase: ");
@@ -897,12 +929,15 @@ fn run_exec_command(
             #[cfg(not(feature = "rs256"))]
             let _ = (&state_opt, &run_opt);
 
-            let child_res = nightlatch::exec::run_child_with_secret(&env_var, minted.token, command);
-            let revoke_res = nightlatch::github_app::revoke_installation_token(&api_base, &revoke_copy);
+            let child_res =
+                nightlatch::exec::run_child_with_secret(&env_var, minted.token, command);
+            let revoke_res =
+                nightlatch::github_app::revoke_installation_token(&api_base, &revoke_copy);
             drop(revoke_copy);
 
             #[cfg(feature = "rs256")]
-            if let (Some(state_path), Some(rec_id)) = (state_opt.as_deref(), tracked_id.as_deref()) {
+            if let (Some(state_path), Some(rec_id)) = (state_opt.as_deref(), tracked_id.as_deref())
+            {
                 let backend = platform_backend(headless);
                 let passphrase =
                     make_passphrase_provider(headless, "NIGHTLATCH_PASSPHRASE", "passphrase: ");
@@ -973,7 +1008,10 @@ fn run(args: &[String]) -> Result<RunOutcome, Error> {
             }
             "--state" if state.is_none() => {
                 let value = args.get(index + 1).ok_or_else(missing_option_value)?;
-                if matches!(value.as_str(), "--state" | "--route" | "--format" | "--headless") {
+                if matches!(
+                    value.as_str(),
+                    "--state" | "--route" | "--format" | "--headless"
+                ) {
                     return Err(missing_option_value());
                 }
                 state = Some(PathBuf::from(value));
@@ -1256,9 +1294,7 @@ fn run(args: &[String]) -> Result<RunOutcome, Error> {
             }
             run_doctor_command(Some(&state), headless, rest).map(RunOutcome::text)
         }
-        "explain" => {
-            run_explain_command(Some(&state), route, headless, rest).map(RunOutcome::text)
-        }
+        "explain" => run_explain_command(Some(&state), route, headless, rest).map(RunOutcome::text),
         _ => Err(unknown_command()),
     }
 }

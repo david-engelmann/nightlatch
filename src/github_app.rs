@@ -11,10 +11,10 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 use zeroize::Zeroizing;
 
-#[cfg(feature = "rs256")]
-use crate::{doppler, envelope, establish_custody, http, unlock_key, Route, State};
 #[cfg(not(feature = "rs256"))]
 use crate::doppler;
+#[cfg(feature = "rs256")]
+use crate::{doppler, envelope, establish_custody, http, unlock_key, Route, State};
 use crate::{Error, Unlock};
 
 /// Default GitHub REST API base URL.
@@ -152,23 +152,23 @@ fn decode_base64(input: &str) -> Result<Zeroizing<Vec<u8>>, Error> {
             _ => None,
         }
     }
-    let clean: Zeroizing<Vec<u8>> = Zeroizing::new(
-        input
-            .bytes()
-            .filter(|b| !b.is_ascii_whitespace())
-            .collect(),
-    );
+    let clean: Zeroizing<Vec<u8>> =
+        Zeroizing::new(input.bytes().filter(|b| !b.is_ascii_whitespace()).collect());
     if clean.is_empty() || !clean.len().is_multiple_of(4) {
-        return Err(Error::Caller("invalid base64 payload in PEM key".to_string()));
+        return Err(Error::Caller(
+            "invalid base64 payload in PEM key".to_string(),
+        ));
     }
     let mut out = Zeroizing::new(Vec::with_capacity((clean.len() / 4) * 3));
     for chunk in clean.as_chunks::<4>().0 {
-        let a = val(chunk[0]).ok_or_else(|| Error::Caller("invalid base64 character".to_string()))?;
-        let b = val(chunk[1]).ok_or_else(|| Error::Caller("invalid base64 character".to_string()))?;
+        let a =
+            val(chunk[0]).ok_or_else(|| Error::Caller("invalid base64 character".to_string()))?;
+        let b =
+            val(chunk[1]).ok_or_else(|| Error::Caller("invalid base64 character".to_string()))?;
         out.push((a << 2) | (b >> 4));
         if chunk[2] != b'=' {
-            let c =
-                val(chunk[2]).ok_or_else(|| Error::Caller("invalid base64 character".to_string()))?;
+            let c = val(chunk[2])
+                .ok_or_else(|| Error::Caller("invalid base64 character".to_string()))?;
             out.push(((b & 0x0f) << 4) | (c >> 2));
             if chunk[3] != b'=' {
                 let d = val(chunk[3])
@@ -211,7 +211,10 @@ fn parse_pem_der(pem: &str) -> Result<(PemKind, Zeroizing<Vec<u8>>), Error> {
 }
 
 #[cfg(feature = "rs256")]
-fn sign_jwt_with_pem(signing_input: &str, pem: Zeroizing<String>) -> Result<Zeroizing<String>, Error> {
+fn sign_jwt_with_pem(
+    signing_input: &str,
+    pem: Zeroizing<String>,
+) -> Result<Zeroizing<String>, Error> {
     use aws_lc_rs::rand::SystemRandom;
     use aws_lc_rs::rsa::KeyPair;
     use aws_lc_rs::signature::RSA_PKCS1_SHA256;
@@ -240,9 +243,9 @@ fn sign_jwt_with_kms_cmd(signing_input: &str, cmdline: &str) -> Result<Zeroizing
     use std::process::{Command, Stdio};
 
     let mut parts = cmdline.split_whitespace();
-    let prog = parts.next().ok_or_else(|| {
-        Error::Caller("--kms-signer-cmd must name an executable".to_string())
-    })?;
+    let prog = parts
+        .next()
+        .ok_or_else(|| Error::Caller("--kms-signer-cmd must name an executable".to_string()))?;
     let mut cmd = Command::new(prog);
     for arg in parts {
         cmd.arg(arg);
@@ -284,9 +287,8 @@ fn sign_jwt_with_kms_cmd(signing_input: &str, cmdline: &str) -> Result<Zeroizing
 fn load_pem_from_source(source: &KeySource) -> Result<Zeroizing<String>, Error> {
     match source {
         KeySource::File(path) => {
-            let bytes = Zeroizing::new(
-                std::fs::read(path).map_err(|err| crate::io_refusal(path, err))?,
-            );
+            let bytes =
+                Zeroizing::new(std::fs::read(path).map_err(|err| crate::io_refusal(path, err))?);
             let text = String::from_utf8(bytes.to_vec()).map_err(|_| {
                 Error::Caller("the GitHub App private key file is not valid UTF-8".to_string())
             })?;
@@ -343,9 +345,10 @@ pub fn mint_installation_token(
             "exp": now.saturating_add(540),
             "iss": req.app_id,
         });
-        let claims_json = Zeroizing::new(serde_json::to_string(&claims).map_err(|err| {
-            Error::Caller(format!("failed to serialize JWT claims, {err}"))
-        })?);
+        let claims_json = Zeroizing::new(
+            serde_json::to_string(&claims)
+                .map_err(|err| Error::Caller(format!("failed to serialize JWT claims, {err}")))?,
+        );
         let claims_b64 = encode_base64url(claims_json.as_bytes());
         let signing_input = Zeroizing::new(format!("{header_b64}.{claims_b64}"));
 
@@ -539,10 +542,12 @@ pub fn register_run_token(
     };
 
     let (mut ledger, header, key) = if ledger_path.exists() {
-        let meta = std::fs::metadata(&ledger_path).map_err(|err| crate::io_refusal(&ledger_path, err))?;
+        let meta =
+            std::fs::metadata(&ledger_path).map_err(|err| crate::io_refusal(&ledger_path, err))?;
         crate::check_state_permissions(&meta)?;
         let raw = Zeroizing::new(
-            std::fs::read_to_string(&ledger_path).map_err(|err| crate::io_refusal(&ledger_path, err))?,
+            std::fs::read_to_string(&ledger_path)
+                .map_err(|err| crate::io_refusal(&ledger_path, err))?,
         );
         let sealed = envelope::parse_envelope(&raw)?;
         let key = unlock_key(&sealed, &ledger_unlock)?;
@@ -560,12 +565,20 @@ pub fn register_run_token(
     } else {
         let route = infer_ledger_route(state_path, unlock)?.ok_or_else(|| {
             Error::Caller(
-                "tracking --run GitHub tokens without a standing store requires --route".to_string(),
+                "tracking --run GitHub tokens without a standing store requires --route"
+                    .to_string(),
             )
         })?;
         let mut dummy = State::empty();
-        let (mut header, key) = establish_custody(route, &Unlock { route: Some(route), custody: unlock.custody, passphrase: unlock.passphrase }, &mut dummy)?;
-        header.payload = GH_TOKENS_FORMAT.to_string();
+        let (header, key) = establish_custody(
+            route,
+            &Unlock {
+                route: Some(route),
+                custody: unlock.custody,
+                passphrase: unlock.passphrase,
+            },
+            &mut dummy,
+        )?;
         (
             GhTokenLedger {
                 format: GH_TOKENS_FORMAT.to_string(),
@@ -582,9 +595,10 @@ pub fn register_run_token(
         api_base: api_base.to_string(),
         token: token.to_string(),
     });
-    let plain = Zeroizing::new(serde_json::to_string_pretty(&ledger).map_err(|_| {
-        Error::Corrupt("failed to serialize gh-tokens ledger".to_string())
-    })?);
+    let plain = Zeroizing::new(
+        serde_json::to_string_pretty(&ledger)
+            .map_err(|_| Error::Corrupt("failed to serialize gh-tokens ledger".to_string()))?,
+    );
     let sealed_text = envelope::seal(&header, &key, plain.as_bytes())?;
     crate::atomic_write_file(&ledger_path, &sealed_text)?;
     Ok(id)
@@ -598,10 +612,12 @@ pub fn remove_run_token(state_path: &Path, unlock: &Unlock, record_id: &str) -> 
     if !ledger_path.exists() {
         return Ok(());
     }
-    let meta = std::fs::metadata(&ledger_path).map_err(|err| crate::io_refusal(&ledger_path, err))?;
+    let meta =
+        std::fs::metadata(&ledger_path).map_err(|err| crate::io_refusal(&ledger_path, err))?;
     crate::check_state_permissions(&meta)?;
     let raw = Zeroizing::new(
-        std::fs::read_to_string(&ledger_path).map_err(|err| crate::io_refusal(&ledger_path, err))?,
+        std::fs::read_to_string(&ledger_path)
+            .map_err(|err| crate::io_refusal(&ledger_path, err))?,
     );
     let sealed = envelope::parse_envelope(&raw)?;
     let ledger_unlock = Unlock {
@@ -622,9 +638,10 @@ pub fn remove_run_token(state_path: &Path, unlock: &Unlock, record_id: &str) -> 
             let _ = unlock.custody.delete_key(&sealed.header.store);
         }
     } else {
-        let new_plain = Zeroizing::new(serde_json::to_string_pretty(&ledger).map_err(|_| {
-            Error::Corrupt("failed to serialize gh-tokens ledger".to_string())
-        })?);
+        let new_plain = Zeroizing::new(
+            serde_json::to_string_pretty(&ledger)
+                .map_err(|_| Error::Corrupt("failed to serialize gh-tokens ledger".to_string()))?,
+        );
         let sealed_text = envelope::seal(&sealed.header, &key, new_plain.as_bytes())?;
         crate::atomic_write_file(&ledger_path, &sealed_text)?;
     }
@@ -651,10 +668,12 @@ pub fn revoke_run_tokens(state_path: &Path, unlock: &Unlock, run_id: &str) -> Re
         if !ledger_path.exists() {
             return Ok(0);
         }
-        let meta = std::fs::metadata(&ledger_path).map_err(|err| crate::io_refusal(&ledger_path, err))?;
+        let meta =
+            std::fs::metadata(&ledger_path).map_err(|err| crate::io_refusal(&ledger_path, err))?;
         crate::check_state_permissions(&meta)?;
         let raw = Zeroizing::new(
-            std::fs::read_to_string(&ledger_path).map_err(|err| crate::io_refusal(&ledger_path, err))?,
+            std::fs::read_to_string(&ledger_path)
+                .map_err(|err| crate::io_refusal(&ledger_path, err))?,
         );
         let sealed = envelope::parse_envelope(&raw)?;
         let ledger_unlock = Unlock {
@@ -694,9 +713,10 @@ pub fn revoke_run_tokens(state_path: &Path, unlock: &Unlock, run_id: &str) -> Re
                 let _ = unlock.custody.delete_key(&sealed.header.store);
             }
         } else {
-            let new_plain = Zeroizing::new(serde_json::to_string_pretty(&ledger).map_err(|_| {
-                Error::Corrupt("failed to serialize gh-tokens ledger".to_string())
-            })?);
+            let new_plain =
+                Zeroizing::new(serde_json::to_string_pretty(&ledger).map_err(|_| {
+                    Error::Corrupt("failed to serialize gh-tokens ledger".to_string())
+                })?);
             let sealed_text = envelope::seal(&sealed.header, &key, new_plain.as_bytes())?;
             crate::atomic_write_file(&ledger_path, &sealed_text)?;
         }
