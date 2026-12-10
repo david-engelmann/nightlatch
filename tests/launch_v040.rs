@@ -804,3 +804,53 @@ fn dk34_hook_guards_vaults_and_mcp_enforces_strict_json_and_zero_lock_on_missing
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn p1_3_mcp_negotiates_2025_06_18_and_sets_tool_annotations() {
+    let pass = EnvPass("SYNTHETIC-TEST-VALUE-mcp-pass");
+    let custody = StubCustody;
+
+    let init_2025 = handle_json_rpc_line(
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}"#,
+        &custody,
+        &pass,
+        true,
+        1_794_116_000,
+    )
+    .expect("initialize reply");
+    let init_json: serde_json::Value = serde_json::from_str(&init_2025).unwrap();
+    assert_eq!(init_json["result"]["protocolVersion"], "2025-06-18");
+
+    let init_unknown = handle_json_rpc_line(
+        r#"{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}"#,
+        &custody,
+        &pass,
+        true,
+        1_794_116_000,
+    )
+    .expect("initialize fallback reply");
+    let fallback_json: serde_json::Value = serde_json::from_str(&init_unknown).unwrap();
+    assert_eq!(fallback_json["result"]["protocolVersion"], "2025-06-18");
+
+    let list_reply = handle_json_rpc_line(
+        r#"{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{}}"#,
+        &custody,
+        &pass,
+        true,
+        1_794_116_000,
+    )
+    .expect("tools/list reply");
+    let list_json: serde_json::Value = serde_json::from_str(&list_reply).unwrap();
+    let tools = list_json["result"]["tools"].as_array().unwrap();
+    for tool in tools {
+        let name = tool["name"].as_str().unwrap();
+        let ann = &tool["annotations"];
+        if name == "nightlatch_cutoff" {
+            assert_eq!(ann["readOnlyHint"], false, "{name}");
+            assert_eq!(ann["destructiveHint"], true, "{name}");
+        } else {
+            assert_eq!(ann["readOnlyHint"], true, "{name}");
+            assert_eq!(ann["destructiveHint"], false, "{name}");
+        }
+    }
+}

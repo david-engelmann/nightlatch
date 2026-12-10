@@ -68,33 +68,34 @@ cargo install nightlatch
 
 ```sh
 export NIGHTLATCH_PASSPHRASE='SYNTHETIC-TEST-VALUE-passphrase'
+STATE="$PWD/demo.json"
 printf 'SYNTHETIC-TEST-VALUE-api-key\n' > api-key.txt
 
-nightlatch --state demo.json --route passphrase enroll \
+nightlatch --state "$STATE" --route passphrase enroll \
   --name api-key --value-file api-key.txt --scope bucket:read
 rm api-key.txt
 
-nightlatch doctor --state demo.json
+nightlatch doctor --state "$STATE"
 
-TOKEN=$(nightlatch --state demo.json grant \
+TOKEN=$(nightlatch --state "$STATE" grant \
   --credential api-key --scope bucket:read --ttl 300 --run run-1 \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
 
-nightlatch explain --state demo.json --token "$TOKEN" --scope bucket:read --pretty
+nightlatch explain --state "$STATE" --token "$TOKEN" --scope bucket:read --pretty
 
 git clone https://github.com/david-engelmann/nightlatch.git && cd nightlatch
 NIGHTLATCH_TOKEN="$TOKEN" python3 examples/redeem_wrapper.py \
-  --state demo.json --scope bucket:read --env-var DEMO_API_KEY \
+  --state "$STATE" --scope bucket:read --env-var DEMO_API_KEY \
   -- /bin/sh -c 'test -n "$DEMO_API_KEY"'
 
-nightlatch --state demo.json cutoff --run run-1
+nightlatch --state "$STATE" cutoff --run run-1
 ```
 
 Expect enrolled confirmation for `api-key`, a clean `doctor` health summary, a `live` verdict in `explain`, clean child execution with `NIGHTLATCH_*` variables scrubbed, and one ended grant reported by `cutoff`.
 
 ## Install
 
-Nightlatch ships on Crates.io, GitHub Releases with SLSA provenance and SHA-256 checksums across Linux, macOS Apple Silicon, macOS Intel, and Windows, plus local Homebrew packaging.
+Nightlatch ships on Crates.io, GitHub Releases with SLSA provenance and SHA-256 checksums across Linux, macOS Apple Silicon, macOS Intel, and Windows, plus Homebrew tap packaging.
 
 ```sh
 cargo install nightlatch
@@ -113,10 +114,10 @@ Windows PowerShell
 powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/david-engelmann/nightlatch/v0.4.0/install.ps1 | iex"
 ```
 
-Homebrew from a local clone
+Homebrew tap
 
 ```sh
-brew install --formula ./packaging/homebrew/nightlatch.rb
+brew install david-engelmann/tap/nightlatch
 ```
 
 Build directly from source in a local checkout
@@ -150,6 +151,10 @@ Every `nightlatch-envelope/1` file stores its key custody route (`keychain` or `
 ## MCP Server and AI Client Plugins
 
 Nightlatch `v0.4.0` includes a strict non-secret local stdio MCP server (`nightlatch mcp`), client setup generators, multi-client AI plugin manifests, an operator skill, and pre-tool hook recipes. Raw credential values can never be enrolled, read, or redeemed over MCP.
+
+```text
+/plugin install nightlatch --marketplace david-engelmann/nightlatch
+```
 
 | Surface | Path or command | Purpose | Secret exposure |
 | --- | --- | --- | --- |
