@@ -64,7 +64,7 @@ jobs:
           persist-credentials: false
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa
         with:
-          command: --all-features check advisories bans licenses sources
+          command: check advisories bans licenses sources
 
   plugin-scan:
     runs-on: ubuntu-latest

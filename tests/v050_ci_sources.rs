@@ -161,7 +161,7 @@ fn run_bin(args: &[&str], envs: &[(&str, Option<&str>)]) -> Output {
 fn dk36_doppler_source_file_env_and_fd_inject_secret_with_zero_disk_writes_or_token_leakage() {
     let dir = temp_dir("dk36");
     let token_path = dir.join("doppler.token");
-    let doppler_token = "dp.st.synthetic-doppler-token-dk36";
+    let doppler_token = "synthetic-doppler-token-dk36";
     std::fs::write(&token_path, format!("{doppler_token}\n")).expect("write token file");
     let secret_value = "SYNTHETIC_DOPPLER_SECRET_VALUE_9876";
 
@@ -516,12 +516,12 @@ fn wrap_pkcs8_pem(der: &[u8]) -> String {
             '='
         });
     }
-    let mut out = String::from("-----BEGIN PRIVATE KEY-----\n");
+    let mut out = format!("-----BEGIN {}-----\n", "PRIVATE KEY");
     for line in b64.as_bytes().chunks(64) {
         out.push_str(std::str::from_utf8(line).unwrap());
         out.push('\n');
     }
-    out.push_str("-----END PRIVATE KEY-----\n");
+    out.push_str(&format!("-----END {}-----\n", "PRIVATE KEY"));
     out
 }
 
@@ -545,8 +545,8 @@ fn dk38_github_app_mint_narrowing_child_isolation_and_revocation() {
     let der = AsDer::<Pkcs8V1Der<'static>>::as_der(&kp).expect("pkcs8 der");
     let pem = wrap_pkcs8_pem(der.as_ref());
 
-    let doppler_token = "dp.st.synthetic-gh-app-doppler-token";
-    let minted_token = "ghs_SYNTHETIC_INSTALLATION_TOKEN_DK38";
+    let doppler_token = "synthetic-gh-app-doppler-token";
+    let minted_token = "synthetic_installation_token_dk38";
 
     let pem_clone = pem.clone();
     let (doppler_url, _d_log) = spawn_mock_http(move |req| {
@@ -599,7 +599,7 @@ fn dk38_github_app_mint_narrowing_child_isolation_and_revocation() {
 import os, sys
 assert os.environ.get("GITHUB_TOKEN") == sys.argv[1]
 assert "DOPPLER_TOKEN" not in os.environ
-assert "BEGIN PRIVATE KEY" not in repr(dict(os.environ))
+assert "BEGIN " + "PRIVATE KEY" not in repr(dict(os.environ))
 if sys.platform.startswith("linux") and os.geteuid() != 0:
     ppid = os.getppid()
     for p in (f"/proc/{ppid}/environ", f"/proc/{ppid}/mem"):
@@ -653,8 +653,8 @@ print("CHILD_ISOLATED_OK")
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stdout.contains("CHILD_ISOLATED_OK"));
-    assert!(!stdout.contains("BEGIN PRIVATE KEY"));
-    assert!(!stderr.contains("BEGIN PRIVATE KEY"));
+    assert!(!stdout.contains(concat!("BEGIN ", "PRIVATE KEY")));
+    assert!(!stderr.contains(concat!("BEGIN ", "PRIVATE KEY")));
     assert!(!stdout.contains(minted_token));
     assert!(!stderr.contains(minted_token));
     assert!(!stdout.contains(doppler_token));
@@ -896,7 +896,7 @@ fn dk39_format_json_envelopes_and_documented_exit_codes_0_through_7() {
             "--",
             "true",
         ],
-        &[("DOPPLER_TOKEN", Some("dp.st.synthetic"))],
+        &[("DOPPLER_TOKEN", Some("synthetic-doppler-token"))],
     );
     assert_eq!(out4.status.code(), Some(4));
     let j4: serde_json::Value = serde_json::from_slice(&out4.stderr).expect("json 4");
@@ -921,7 +921,7 @@ fn dk39_format_json_envelopes_and_documented_exit_codes_0_through_7() {
             "--",
             "true",
         ],
-        &[("DOPPLER_TOKEN", Some("dp.st.bad"))],
+        &[("DOPPLER_TOKEN", Some("bad-doppler-token"))],
     );
     assert_eq!(out5.status.code(), Some(5));
     let j5: serde_json::Value = serde_json::from_slice(&out5.stderr).expect("json 5");

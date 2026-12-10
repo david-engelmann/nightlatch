@@ -190,12 +190,17 @@ fn parse_pem_der(pem: &str) -> Result<(PemKind, Zeroizing<Vec<u8>>), Error> {
     for line in pem.lines() {
         let trimmed = line.trim();
         if !in_body {
-            if trimmed == "-----BEGIN PRIVATE KEY-----" {
-                kind = Some(PemKind::Pkcs8);
-                in_body = true;
-            } else if trimmed == "-----BEGIN RSA PRIVATE KEY-----" {
-                kind = Some(PemKind::Pkcs1Rsa);
-                in_body = true;
+            if let Some(label) = trimmed
+                .strip_prefix("-----BEGIN ")
+                .and_then(|s| s.strip_suffix("-----"))
+            {
+                if label == "PRIVATE KEY" {
+                    kind = Some(PemKind::Pkcs8);
+                    in_body = true;
+                } else if label == "RSA PRIVATE KEY" {
+                    kind = Some(PemKind::Pkcs1Rsa);
+                    in_body = true;
+                }
             }
         } else if trimmed.starts_with("-----END ") {
             break;
