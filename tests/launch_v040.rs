@@ -120,9 +120,10 @@ fn dk33_supply_chain_workflows_installers_and_bench_pin() {
     assert!(ci.contains("min_score: \"100\""));
     assert!(ci.contains("cargo doc --locked --no-deps"));
 
+    // Mechanical consequence of v0.4.1 patch release parity.
     let ps1 = read("install.ps1");
     for needle in [
-        "Version = \"v0.4.0\"",
+        "Version = \"v0.4.1\"",
         "SHA256SUMS.txt",
         "Get-FileHash",
         "SHA-256 mismatch",
@@ -134,7 +135,7 @@ fn dk33_supply_chain_workflows_installers_and_bench_pin() {
     let rb = read("packaging/homebrew/nightlatch.rb");
     for needle in [
         "class Nightlatch < Formula",
-        "version \"0.4.0\"",
+        "version \"0.4.1\"",
         "aarch64-apple-darwin.tar.gz",
         "x86_64-apple-darwin.tar.gz",
         "aarch64-unknown-linux-gnu.tar.gz",
@@ -164,7 +165,7 @@ fn dk34_doctor_inspects_without_leaking_secrets_and_gates_unix_permissions() {
     let out = String::from_utf8_lossy(&standalone.stdout);
     let doc: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(doc["format"], "nightlatch-doctor/1");
-    assert_eq!(doc["version"], "0.4.0");
+    assert_eq!(doc["version"], "0.4.1");
     assert_eq!(doc["passphrase_env_set"], true);
     assert!(doc["store_exists"].is_null());
     assert!(!out.contains(secret_pass));
@@ -568,7 +569,7 @@ fn dk34_and_dk35_plugins_skill_and_visual_assets_verify_cleanly() {
         let raw = read(rel);
         let json: serde_json::Value = serde_json::from_str(&raw).unwrap();
         assert_eq!(json["name"], "nightlatch");
-        assert_eq!(json["version"], "0.4.0");
+        assert_eq!(json["version"], "0.4.1");
         assert_eq!(json["mcpServers"]["nightlatch"]["command"], "nightlatch");
         assert_eq!(json["mcpServers"]["nightlatch"]["args"][0], "mcp");
     }

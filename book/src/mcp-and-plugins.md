@@ -1,6 +1,6 @@
 # MCP Server and AI Client Plugins
 
-Nightlatch `v0.4.0` ships a local stdio Model Context Protocol (`nightlatch mcp`) server plus native manifests for Claude Code, OpenAI Codex, and Cursor.
+Nightlatch `v0.4.1` ships a local stdio Model Context Protocol (`nightlatch mcp`) server plus native manifests for Claude Code, OpenAI Codex, and Cursor.
 
 ## Strictly non-secret MCP tool surface
 

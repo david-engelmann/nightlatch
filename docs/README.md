@@ -11,7 +11,7 @@ This directory holds the operator and credential custody guide and adaptive SVG 
 
 ## Visual assets
 
-- [media/nightlatch-lockup-dark.svg](media/nightlatch-lockup-dark.svg) and [media/nightlatch-lockup-light.svg](media/nightlatch-lockup-light.svg), adaptive `v0.4.0` header lockup rendered by [scripts/media/render_assets.py](../scripts/media/render_assets.py).
+- [media/nightlatch-lockup-dark.svg](media/nightlatch-lockup-dark.svg) and [media/nightlatch-lockup-light.svg](media/nightlatch-lockup-light.svg), adaptive `v0.4.1` header lockup rendered by [scripts/media/render_assets.py](../scripts/media/render_assets.py).
 - [media/how-it-works-dark.svg](media/how-it-works-dark.svg) and [media/how-it-works-light.svg](media/how-it-works-light.svg), five-stage vault and grant flow diagrams.
 - [media/custody-envelope-dark.svg](media/custody-envelope-dark.svg) and [media/custody-envelope-light.svg](media/custody-envelope-light.svg), envelope isolation and child environment scrubbing diagrams.
 - [media/safety-stack-dark.svg](media/safety-stack-dark.svg) and [media/safety-stack-light.svg](media/safety-stack-light.svg), standalone broker and optional suite stack cards.

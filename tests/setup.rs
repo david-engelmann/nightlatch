@@ -902,15 +902,14 @@ fn job_sections(workflow_text: &str) -> Vec<(String, String)> {
     jobs
 }
 
-// Mechanical consequence of obligations DK-33 to DK-35 advancing nightlatch to version 0.4.0,
-// adding SLSA build provenance attestations, and adding x86_64-apple-darwin release archives.
+// Mechanical consequence of v0.4.1 patch release parity advancing nightlatch to 0.4.1.
 #[test]
 fn dk29_release_packaging_metadata_and_version_parity() {
-    assert_eq!(env!("CARGO_PKG_VERSION"), "0.4.0");
+    assert_eq!(env!("CARGO_PKG_VERSION"), "0.4.1");
     let cargo_toml = read("Cargo.toml");
     for required in [
         "name = \"nightlatch\"",
-        "version = \"0.4.0\"",
+        "version = \"0.4.1\"",
         "rust-version = \"1.91\"",
         "default-run = \"nightlatch\"",
         "readme = \"README.md\"",
@@ -932,17 +931,18 @@ fn dk29_release_packaging_metadata_and_version_parity() {
     assert_eq!(ver_out.status.code(), Some(0));
     assert_eq!(
         String::from_utf8_lossy(&ver_out.stdout),
-        "nightlatch 0.4.0\n"
+        "nightlatch 0.4.1\n"
     );
 
     let cargo_lock = read("Cargo.lock");
-    assert!(cargo_lock.contains("name = \"nightlatch\"\nversion = \"0.4.0\""));
+    assert!(cargo_lock.contains("name = \"nightlatch\"\nversion = \"0.4.1\""));
     assert!(!cargo_lock.contains("name = \"nightlatch\"\nversion = \"0.3"));
 
     let contract = read("CONTRACT.md");
     assert!(contract.contains("### Obligation DK-35 covers"));
 
     let changelog = read("CHANGELOG.md");
+    assert!(changelog.contains("## 0.4.1"));
     assert!(changelog.contains("## 0.4.0"));
     assert!(changelog.contains("## 0.3.0"));
     assert!(changelog.contains("## 0.2.1"));
@@ -950,7 +950,7 @@ fn dk29_release_packaging_metadata_and_version_parity() {
     assert!(changelog.contains("## 0.1.0"));
     let security = read("SECURITY.md");
     assert!(security.contains("0.4.x"));
-    assert!(security.contains("Versions prior to `0.4.0`"));
+    assert!(security.contains("Versions prior to `0.4.1`"));
     assert!(
         security.contains("https://github.com/david-engelmann/nightlatch/security/advisories/new")
     );
@@ -1150,8 +1150,8 @@ fn dk32_workspace_scanner_isolation_and_single_binary_root() {
 
     let scan_cargo = read("crates/codepoint_scan/Cargo.toml");
     assert!(scan_cargo.contains("name = \"codepoint_scan\""));
-    // Mechanical consequence of obligation DK-35 advancing workspace version to 0.4.0.
-    assert!(scan_cargo.contains("version = \"0.4.0\""));
+    // Mechanical consequence of v0.4.1 patch release parity advancing workspace version to 0.4.1.
+    assert!(scan_cargo.contains("version = \"0.4.1\""));
     assert!(scan_cargo.contains("publish = false"));
     assert!(!root().join("src/bin/codepoint_scan.rs").exists());
     assert!(root().join("crates/codepoint_scan/src/main.rs").is_file());
@@ -1252,7 +1252,7 @@ fn dk32_install_sh_verifies_sha256_and_refuses_tampered_archives() {
     std::fs::create_dir_all(&mirror).unwrap();
 
     let fake_bin = stage_src.join("nightlatch");
-    std::fs::write(&fake_bin, "#!/bin/sh\necho installed-nightlatch-0.4.0\n").unwrap();
+    std::fs::write(&fake_bin, "#!/bin/sh\necho installed-nightlatch-0.4.1\n").unwrap();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -1261,9 +1261,9 @@ fn dk32_install_sh_verifies_sha256_and_refuses_tampered_archives() {
     std::fs::write(stage_src.join("LICENSE"), "MIT License\n").unwrap();
     std::fs::write(stage_src.join("README.md"), "# nightlatch\n").unwrap();
 
-    // Mechanical update for obligation DK-35 advancing install.sh archive test fixture to v0.4.0.
+    // Mechanical update for v0.4.1 patch release parity.
     let target = "x86_64-unknown-linux-gnu";
-    let archive_name = format!("nightlatch-v0.4.0-{target}.tar.gz");
+    let archive_name = format!("nightlatch-v0.4.1-{target}.tar.gz");
     let archive_path = mirror.join(&archive_name);
     let tar_status = Command::new("tar")
         .args(["-czf"])
@@ -1298,7 +1298,7 @@ fn dk32_install_sh_verifies_sha256_and_refuses_tampered_archives() {
         .arg(&script)
         .args([
             "--version",
-            "0.4.0",
+            "0.4.1",
             "--target",
             target,
             "--base-url",
@@ -1320,7 +1320,7 @@ fn dk32_install_sh_verifies_sha256_and_refuses_tampered_archives() {
     let ran = Command::new(&installed_exe).output().unwrap();
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "installed-nightlatch-0.4.0\n"
+        "installed-nightlatch-0.4.1\n"
     );
 
     // Tamper with one byte of the archive while keeping SHA256SUMS.txt unchanged:
@@ -1334,7 +1334,7 @@ fn dk32_install_sh_verifies_sha256_and_refuses_tampered_archives() {
         .arg(&script)
         .args([
             "--version",
-            "v0.4.0",
+            "v0.4.1",
             "--target",
             target,
             "--base-url",
@@ -1392,7 +1392,7 @@ fn dk32_install_sh_verifies_sha256_and_refuses_tampered_archives() {
         .env_remove("CARGO_HOME")
         .args([
             "--version",
-            "v0.4.0",
+            "v0.4.1",
             "--target",
             target,
             "--base-url",
@@ -1444,7 +1444,7 @@ fn dk32_install_sh_verifies_sha256_and_refuses_tampered_archives() {
         .arg(&script)
         .args([
             "--version",
-            "v0.4.0",
+            "v0.4.1",
             "--target",
             target,
             "--base-url",

@@ -243,10 +243,10 @@ fn readme_install_avoids_third_party_bare_crate_and_links_guides() {
     assert_clean_prose(&readme_path, &readme);
     assert_sanitized(&readme_path, &readme);
 
-    // Mechanical consequence of obligation DK-35 advancing nightlatch to v0.4.0.
+    // Mechanical consequence of v0.4.1 patch release parity.
     for required in [
-        "[![Release v0.4.0](https://img.shields.io/github/v/release/david-engelmann/nightlatch)](https://github.com/david-engelmann/nightlatch/releases/tag/v0.4.0)",
-        "[the v0.4.0 GitHub Release](https://github.com/david-engelmann/nightlatch/releases/tag/v0.4.0)",
+        "[![Release v0.4.1](https://img.shields.io/github/v/release/david-engelmann/nightlatch)](https://github.com/david-engelmann/nightlatch/releases/tag/v0.4.1)",
+        "[the v0.4.1 GitHub Release](https://github.com/david-engelmann/nightlatch/releases/tag/v0.4.1)",
         "cargo install nightlatch",
         "cargo binstall nightlatch",
         "install.sh",
@@ -379,9 +379,9 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
     let hero_svg =
         std::fs::read_to_string(repo_root().join("docs/assets/hero.svg")).expect("hero.svg");
     assert!(!hero_svg.contains("state hash"));
-    // Mechanical consequence of obligation DK-35 advancing nightlatch SVG version stamps to v0.4.0.
+    // Mechanical consequence of v0.4.1 patch release parity.
     assert!(
-        hero_svg.contains(">v0.4.0</text>")
+        hero_svg.contains(">v0.4.1</text>")
             && !hero_svg.contains("v0.2.")
             && !hero_svg.contains("v0.3.")
             && hero_svg.contains("nightlatch")
@@ -703,8 +703,8 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
                 "name: Bug report",
                 "SECURITY.md",
                 "nightlatch --version",
-                // Mechanical consequence of obligation DK-35 advancing issue form placeholder to nightlatch 0.4.0.
-                "placeholder: \"nightlatch 0.4.0\"",
+                // Mechanical consequence of v0.4.1 patch release parity.
+                "placeholder: \"nightlatch 0.4.1\"",
             ][..],
         ),
         (
