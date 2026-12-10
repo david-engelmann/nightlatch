@@ -4,7 +4,7 @@ All notable changes to nightlatch are recorded in this file.
 
 ## 0.4.1 on 2026-12-10
 
-- Published the Homebrew formula tap under `david-engelmann/homebrew-tap` and wired `.github/workflows/homebrew-tap.yml` to update `Formula/nightlatch.rb` automatically on release publication.
+- Published the Homebrew formula tap under `david-engelmann/homebrew-tap` and added `.github/workflows/homebrew-tap.yml` to open a `Formula/nightlatch.rb` update PR when run via `workflow_dispatch` with the release tag and `HOMEBREW_TAP_TOKEN` secret.
 - Updated `README.md` and `book/src/quickstart.md` so the quickstart preserves `STATE` across directory changes (`p0_3_quickstart_state_path_works_across_cd`), added `.claude-plugin/marketplace.json` passing `claude plugin validate .` cleanly, switched Linux release binaries to `cargo-zigbuild` targeting GNU libc `2.28`, updated `nightlatch mcp` to negotiate protocol `2025-06-18` with `readOnlyHint` and `destructiveHint` tool annotations, and added handbook OpenGraph metadata plus the Secret Service plain-session transport note in `SECURITY.md`.
 
 ## 0.4.0 on 2026-12-09
