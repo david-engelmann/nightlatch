@@ -257,7 +257,18 @@ fn sign_jwt_with_kms_cmd(signing_input: &str, cmdline: &str) -> Result<Zeroizing
     }
     cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .stderr(Stdio::piped())
+        .env_remove("DOPPLER_TOKEN")
+        .env_remove("NIGHTLATCH_PASSPHRASE")
+        .env_remove("NIGHTLATCH_NEW_PASSPHRASE");
+    for (k, _) in std::env::vars_os() {
+        if k.to_string_lossy()
+            .to_ascii_uppercase()
+            .starts_with("NIGHTLATCH_")
+        {
+            cmd.env_remove(k);
+        }
+    }
     let mut child = cmd.spawn().map_err(|err| {
         Error::UpstreamUnavailable(format!("failed to start KMS signer command {prog}, {err}"))
     })?;
@@ -525,6 +536,88 @@ fn infer_ledger_route(state_path: &Path, unlock: &Unlock) -> Result<Option<Route
     }
 }
 
+#[cfg(feature = "rs256")]
+fn open_gh_ledger(
+    ledger_path: &Path,
+    unlock: &Unlock,
+) -> Result<(envelope::Header, crate::custody::StoreKey, GhTokenLedger), Error> {
+    let meta = std::fs::metadata(ledger_path).map_err(|err| crate::io_refusal(ledger_path, err))?;
+    crate::check_state_permissions(&meta)?;
+    let raw = Zeroizing::new(
+        std::fs::read_to_string(ledger_path).map_err(|err| crate::io_refusal(ledger_path, err))?,
+    );
+    let sealed = envelope::parse_envelope(&raw)?;
+    let ledger_unlock = Unlock {
+        route: None,
+        custody: unlock.custody,
+        passphrase: unlock.passphrase,
+    };
+    let key = unlock_key(&sealed, &ledger_unlock)?;
+    let plain = Zeroizing::new(envelope::open_sealed(&sealed, &key)?);
+    let text = std::str::from_utf8(&plain)
+        .map_err(|_| Error::Corrupt("the gh-tokens ledger is not valid UTF-8".to_string()))?;
+    let parsed: GhTokenLedger = serde_json::from_str(text)
+        .map_err(|_| Error::Corrupt("the gh-tokens ledger is corrupt".to_string()))?;
+    if parsed.format != GH_TOKENS_FORMAT {
+        return Err(Error::Corrupt(
+            "the gh-tokens ledger format is invalid".to_string(),
+        ));
+    }
+    Ok((sealed.header, key, parsed))
+}
+
+#[cfg(feature = "rs256")]
+fn commit_or_unlink_gh_ledger(
+    ledger_path: &Path,
+    unlock: &Unlock,
+    header: &envelope::Header,
+    key: &crate::custody::StoreKey,
+    ledger: &GhTokenLedger,
+) -> Result<(), Error> {
+    if ledger.records.is_empty() {
+        match std::fs::remove_file(ledger_path) {
+            Ok(()) => {
+                if header.route == Route::Keychain {
+                    let _ = unlock.custody.delete_key(&header.store);
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                if header.route == Route::Keychain {
+                    let _ = unlock.custody.delete_key(&header.store);
+                }
+            }
+            Err(err) => return Err(crate::io_refusal(ledger_path, err)),
+        }
+    } else {
+        let new_plain = Zeroizing::new(
+            serde_json::to_string_pretty(ledger)
+                .map_err(|_| Error::Corrupt("failed to serialize gh-tokens ledger".to_string()))?,
+        );
+        let sealed_text = envelope::seal(header, key, new_plain.as_bytes())?;
+        crate::atomic_write_file(ledger_path, &sealed_text)?;
+    }
+    Ok(())
+}
+
+/// Validate `--state` / `--run` token ledger prerequisites before minting an installation token.
+#[cfg(feature = "rs256")]
+pub fn preflight_run_tracking(state_path: &Path, unlock: &Unlock) -> Result<(), Error> {
+    let ledger_path = gh_tokens_path(state_path);
+    if ledger_path.exists() {
+        let _lock = crate::acquire_lock(&ledger_path)?;
+        if ledger_path.exists() {
+            let (_header, _key, _ledger) = open_gh_ledger(&ledger_path, unlock)?;
+            return Ok(());
+        }
+    }
+    if infer_ledger_route(state_path, unlock)?.is_none() {
+        return Err(Error::Caller(
+            "tracking --run GitHub tokens without a standing store requires --route".to_string(),
+        ));
+    }
+    Ok(())
+}
+
 /// Record a live installation token for `run_id` inside an encrypted `<state>.gh-tokens` ledger.
 #[cfg(feature = "rs256")]
 pub fn register_run_token(
@@ -540,33 +633,8 @@ pub fn register_run_token(
     crate::fill_random(&mut id_bytes)?;
     let id = crate::hex(&id_bytes);
 
-    let ledger_unlock = Unlock {
-        route: None,
-        custody: unlock.custody,
-        passphrase: unlock.passphrase,
-    };
-
-    let (mut ledger, header, key) = if ledger_path.exists() {
-        let meta =
-            std::fs::metadata(&ledger_path).map_err(|err| crate::io_refusal(&ledger_path, err))?;
-        crate::check_state_permissions(&meta)?;
-        let raw = Zeroizing::new(
-            std::fs::read_to_string(&ledger_path)
-                .map_err(|err| crate::io_refusal(&ledger_path, err))?,
-        );
-        let sealed = envelope::parse_envelope(&raw)?;
-        let key = unlock_key(&sealed, &ledger_unlock)?;
-        let plain = Zeroizing::new(envelope::open_sealed(&sealed, &key)?);
-        let text = std::str::from_utf8(&plain)
-            .map_err(|_| Error::Corrupt("the gh-tokens ledger is not valid UTF-8".to_string()))?;
-        let parsed: GhTokenLedger = serde_json::from_str(text)
-            .map_err(|_| Error::Corrupt("the gh-tokens ledger is corrupt".to_string()))?;
-        if parsed.format != GH_TOKENS_FORMAT {
-            return Err(Error::Corrupt(
-                "the gh-tokens ledger format is invalid".to_string(),
-            ));
-        }
-        (parsed, sealed.header, key)
+    let (header, key, mut ledger) = if ledger_path.exists() {
+        open_gh_ledger(&ledger_path, unlock)?
     } else {
         let route = infer_ledger_route(state_path, unlock)?.ok_or_else(|| {
             Error::Caller(
@@ -585,12 +653,12 @@ pub fn register_run_token(
             &mut dummy,
         )?;
         (
+            header,
+            key,
             GhTokenLedger {
                 format: GH_TOKENS_FORMAT.to_string(),
                 records: Vec::new(),
             },
-            header,
-            key,
         )
     };
 
@@ -600,12 +668,7 @@ pub fn register_run_token(
         api_base: api_base.to_string(),
         token: token.to_string(),
     });
-    let plain = Zeroizing::new(
-        serde_json::to_string_pretty(&ledger)
-            .map_err(|_| Error::Corrupt("failed to serialize gh-tokens ledger".to_string()))?,
-    );
-    let sealed_text = envelope::seal(&header, &key, plain.as_bytes())?;
-    crate::atomic_write_file(&ledger_path, &sealed_text)?;
+    commit_or_unlink_gh_ledger(&ledger_path, unlock, &header, &key, &ledger)?;
     Ok(id)
 }
 
@@ -617,40 +680,9 @@ pub fn remove_run_token(state_path: &Path, unlock: &Unlock, record_id: &str) -> 
     if !ledger_path.exists() {
         return Ok(());
     }
-    let meta =
-        std::fs::metadata(&ledger_path).map_err(|err| crate::io_refusal(&ledger_path, err))?;
-    crate::check_state_permissions(&meta)?;
-    let raw = Zeroizing::new(
-        std::fs::read_to_string(&ledger_path)
-            .map_err(|err| crate::io_refusal(&ledger_path, err))?,
-    );
-    let sealed = envelope::parse_envelope(&raw)?;
-    let ledger_unlock = Unlock {
-        route: None,
-        custody: unlock.custody,
-        passphrase: unlock.passphrase,
-    };
-    let key = unlock_key(&sealed, &ledger_unlock)?;
-    let plain = Zeroizing::new(envelope::open_sealed(&sealed, &key)?);
-    let text = std::str::from_utf8(&plain)
-        .map_err(|_| Error::Corrupt("the gh-tokens ledger is not valid UTF-8".to_string()))?;
-    let mut ledger: GhTokenLedger = serde_json::from_str(text)
-        .map_err(|_| Error::Corrupt("the gh-tokens ledger is corrupt".to_string()))?;
+    let (header, key, mut ledger) = open_gh_ledger(&ledger_path, unlock)?;
     ledger.records.retain(|r| r.id != record_id);
-    if ledger.records.is_empty() {
-        let _ = std::fs::remove_file(&ledger_path);
-        if sealed.header.route == Route::Keychain {
-            let _ = unlock.custody.delete_key(&sealed.header.store);
-        }
-    } else {
-        let new_plain = Zeroizing::new(
-            serde_json::to_string_pretty(&ledger)
-                .map_err(|_| Error::Corrupt("failed to serialize gh-tokens ledger".to_string()))?,
-        );
-        let sealed_text = envelope::seal(&sealed.header, &key, new_plain.as_bytes())?;
-        crate::atomic_write_file(&ledger_path, &sealed_text)?;
-    }
-    Ok(())
+    commit_or_unlink_gh_ledger(&ledger_path, unlock, &header, &key, &ledger)
 }
 
 /// Revoke every live GitHub installation token tagged with `run_id` in `<state>.gh-tokens`.
@@ -669,65 +701,48 @@ pub fn revoke_run_tokens(state_path: &Path, unlock: &Unlock, run_id: &str) -> Re
     }
     #[cfg(feature = "rs256")]
     {
-        let _lock = crate::acquire_lock(&ledger_path)?;
-        if !ledger_path.exists() {
+        let matches: Vec<GhTokenRecord> = {
+            let _lock = crate::acquire_lock(&ledger_path)?;
+            if !ledger_path.exists() {
+                return Ok(0);
+            }
+            let (_header, _key, mut ledger) = open_gh_ledger(&ledger_path, unlock)?;
+            ledger
+                .records
+                .drain(..)
+                .filter(|r| r.run_id == run_id)
+                .collect()
+        };
+        if matches.is_empty() {
             return Ok(0);
         }
-        let meta =
-            std::fs::metadata(&ledger_path).map_err(|err| crate::io_refusal(&ledger_path, err))?;
-        crate::check_state_permissions(&meta)?;
-        let raw = Zeroizing::new(
-            std::fs::read_to_string(&ledger_path)
-                .map_err(|err| crate::io_refusal(&ledger_path, err))?,
-        );
-        let sealed = envelope::parse_envelope(&raw)?;
-        let ledger_unlock = Unlock {
-            route: None,
-            custody: unlock.custody,
-            passphrase: unlock.passphrase,
-        };
-        let key = unlock_key(&sealed, &ledger_unlock)?;
-        let plain = Zeroizing::new(envelope::open_sealed(&sealed, &key)?);
-        let text = std::str::from_utf8(&plain)
-            .map_err(|_| Error::Corrupt("the gh-tokens ledger is not valid UTF-8".to_string()))?;
-        let mut ledger: GhTokenLedger = serde_json::from_str(text)
-            .map_err(|_| Error::Corrupt("the gh-tokens ledger is corrupt".to_string()))?;
 
-        let mut revoked = 0usize;
-        let mut remaining = Vec::with_capacity(ledger.records.len());
+        let mut succeeded_ids = Vec::new();
         let mut first_err: Option<Error> = None;
-        for record in ledger.records.drain(..) {
-            if record.run_id == run_id {
-                match revoke_installation_token(&record.api_base, &record.token) {
-                    Ok(()) => revoked += 1,
-                    Err(err) => {
-                        if first_err.is_none() {
-                            first_err = Some(err);
-                        }
-                        remaining.push(record);
+        for record in matches {
+            match revoke_installation_token(&record.api_base, &record.token) {
+                Ok(()) => succeeded_ids.push(record.id.clone()),
+                Err(err) => {
+                    if first_err.is_none() {
+                        first_err = Some(err);
                     }
                 }
-            } else {
-                remaining.push(record);
             }
         }
-        ledger.records = remaining;
-        if ledger.records.is_empty() {
-            let _ = std::fs::remove_file(&ledger_path);
-            if sealed.header.route == Route::Keychain {
-                let _ = unlock.custody.delete_key(&sealed.header.store);
+
+        if !succeeded_ids.is_empty() {
+            let _lock = crate::acquire_lock(&ledger_path)?;
+            if ledger_path.exists() {
+                let (header, key, mut ledger) = open_gh_ledger(&ledger_path, unlock)?;
+                ledger
+                    .records
+                    .retain(|r| !succeeded_ids.iter().any(|done| done == &r.id));
+                commit_or_unlink_gh_ledger(&ledger_path, unlock, &header, &key, &ledger)?;
             }
-        } else {
-            let new_plain =
-                Zeroizing::new(serde_json::to_string_pretty(&ledger).map_err(|_| {
-                    Error::Corrupt("failed to serialize gh-tokens ledger".to_string())
-                })?);
-            let sealed_text = envelope::seal(&sealed.header, &key, new_plain.as_bytes())?;
-            crate::atomic_write_file(&ledger_path, &sealed_text)?;
         }
         if let Some(err) = first_err {
             return Err(err);
         }
-        Ok(revoked)
+        Ok(succeeded_ids.len())
     }
 }

@@ -3,13 +3,15 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use zeroize::Zeroizing;
 
 use crate::Error;
 
 const IO_TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_LINE_BYTES: usize = 16 * 1024;
+const MAX_HEADER_BYTES: usize = 64 * 1024;
 const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
 
 /// A bounded HTTP response whose body stays in zeroizing memory.
@@ -144,8 +146,88 @@ pub fn preferred_tls_kx_group() -> rustls::NamedGroup {
     pq_aws_lc_provider().kx_groups[0].name()
 }
 
+fn remaining_timeout(deadline: Instant) -> Result<Duration, Error> {
+    let now = Instant::now();
+    if now >= deadline {
+        return Err(Error::UpstreamUnavailable(
+            "upstream request exceeded total timeout".to_string(),
+        ));
+    }
+    Ok(deadline.saturating_duration_since(now))
+}
+
+struct DeadlineStream<'a, S> {
+    inner: &'a mut S,
+    tcp: &'a TcpStream,
+    deadline: Instant,
+}
+
+impl<'a, S: Read> Read for DeadlineStream<'a, S> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let now = Instant::now();
+        if now >= self.deadline {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "upstream request exceeded total timeout",
+            ));
+        }
+        let rem = self.deadline.saturating_duration_since(now);
+        let _ = self.tcp.set_read_timeout(Some(rem));
+        self.inner.read(buf)
+    }
+}
+
+impl<'a, S: Write> Write for DeadlineStream<'a, S> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let now = Instant::now();
+        if now >= self.deadline {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "upstream request exceeded total timeout",
+            ));
+        }
+        let rem = self.deadline.saturating_duration_since(now);
+        let _ = self.tcp.set_write_timeout(Some(rem));
+        self.inner.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+fn read_bounded_line<R: BufRead>(
+    reader: &mut R,
+    max_bytes: usize,
+    context: &str,
+) -> Result<String, Error> {
+    let mut out = Vec::new();
+    loop {
+        let buf = reader
+            .fill_buf()
+            .map_err(|err| Error::UpstreamUnavailable(format!("{context} read failed, {err}")))?;
+        if buf.is_empty() {
+            break;
+        }
+        let newline_pos = buf.iter().position(|b| *b == b'\n');
+        let take = newline_pos.map(|idx| idx + 1).unwrap_or(buf.len());
+        if out.len().saturating_add(take) > max_bytes {
+            return Err(Error::UpstreamUnavailable(format!(
+                "{context} exceeded {max_bytes}-byte line limit"
+            )));
+        }
+        out.extend_from_slice(&buf[..take]);
+        reader.consume(take);
+        if newline_pos.is_some() {
+            break;
+        }
+    }
+    String::from_utf8(out)
+        .map_err(|_| Error::UpstreamUnavailable(format!("{context} is not valid UTF-8")))
+}
+
 fn write_and_read_http<S: Read + Write>(
-    stream: &mut S,
+    mut stream: DeadlineStream<'_, S>,
     method: &str,
     path_and_query: &str,
     host_header: &str,
@@ -174,16 +256,14 @@ fn write_and_read_http<S: Read + Write>(
         req.push_str(payload);
     }
 
+    let _ = remaining_timeout(stream.deadline)?;
     stream
         .write_all(req.as_bytes())
         .and_then(|_| stream.flush())
         .map_err(|err| Error::UpstreamUnavailable(format!("upstream write failed, {err}")))?;
 
     let mut reader = BufReader::new(stream);
-    let mut status_line = String::new();
-    reader
-        .read_line(&mut status_line)
-        .map_err(|err| Error::UpstreamUnavailable(format!("upstream read failed, {err}")))?;
+    let status_line = read_bounded_line(&mut reader, MAX_LINE_BYTES, "upstream status line")?;
     let status = status_line
         .split_whitespace()
         .nth(1)
@@ -194,11 +274,15 @@ fn write_and_read_http<S: Read + Write>(
 
     let mut content_length: Option<usize> = None;
     let mut chunked = false;
+    let mut header_bytes = 0usize;
     loop {
-        let mut line = String::new();
-        reader.read_line(&mut line).map_err(|err| {
-            Error::UpstreamUnavailable(format!("upstream header read failed, {err}"))
-        })?;
+        let line = read_bounded_line(&mut reader, MAX_LINE_BYTES, "upstream header line")?;
+        header_bytes = header_bytes.saturating_add(line.len());
+        if header_bytes > MAX_HEADER_BYTES {
+            return Err(Error::UpstreamUnavailable(
+                "upstream response headers exceeded size limit".to_string(),
+            ));
+        }
         let trimmed = line.trim_end_matches(['\r', '\n']);
         if trimmed.is_empty() {
             break;
@@ -253,10 +337,7 @@ fn write_and_read_http<S: Read + Write>(
 fn read_chunked<R: BufRead>(reader: &mut R) -> Result<Zeroizing<Vec<u8>>, Error> {
     let mut out = Zeroizing::new(Vec::new());
     loop {
-        let mut size_line = String::new();
-        reader.read_line(&mut size_line).map_err(|err| {
-            Error::UpstreamUnavailable(format!("upstream chunk read failed, {err}"))
-        })?;
+        let size_line = read_bounded_line(reader, MAX_LINE_BYTES, "upstream chunk header")?;
         let hex_len = size_line.trim().split(';').next().unwrap_or("").trim();
         let len = usize::from_str_radix(hex_len, 16).map_err(|_| {
             Error::UpstreamUnavailable("upstream returned invalid chunk encoding".to_string())
@@ -302,6 +383,7 @@ pub fn request(
         full_path
     };
 
+    let deadline = Instant::now() + IO_TIMEOUT;
     if parsed.https {
         #[cfg(feature = "rs256")]
         {
@@ -322,8 +404,15 @@ pub fn request(
                 })?;
             let tcp = connect_tcp(&parsed.host, parsed.port)?;
             let mut tls = rustls::StreamOwned::new(conn, tcp);
+            let tcp_handle = tls.get_ref().try_clone().map_err(|err| {
+                Error::UpstreamUnavailable(format!("socket handle clone failed, {err}"))
+            })?;
             write_and_read_http(
-                &mut tls,
+                DeadlineStream {
+                    inner: &mut tls,
+                    tcp: &tcp_handle,
+                    deadline,
+                },
                 method,
                 &path_and_query,
                 &parsed.host_header,
@@ -333,15 +422,22 @@ pub fn request(
         }
         #[cfg(not(feature = "rs256"))]
         {
-            let _ = (method, path_and_query, headers, body);
+            let _ = (deadline, method, path_and_query, headers, body);
             Err(Error::FeatureUnavailable(
                 "https upstream requests require nightlatch built with feature rs256".to_string(),
             ))
         }
     } else {
         let mut tcp = connect_tcp(&parsed.host, parsed.port)?;
+        let tcp_handle = tcp.try_clone().map_err(|err| {
+            Error::UpstreamUnavailable(format!("socket handle clone failed, {err}"))
+        })?;
         write_and_read_http(
-            &mut tcp,
+            DeadlineStream {
+                inner: &mut tcp,
+                tcp: &tcp_handle,
+                deadline,
+            },
             method,
             &path_and_query,
             &parsed.host_header,

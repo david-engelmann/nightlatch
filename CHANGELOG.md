@@ -4,7 +4,7 @@ All notable changes to nightlatch are recorded in this file.
 
 ## 0.5.0 on 2026-12-10
 
-- Added non-interactive `nightlatch exec` supporting `vault`, `doppler` (`DK-36`, `--doppler-token-file`, `--doppler-token-fd`, or `DOPPLER_TOKEN`, zero disk writes), and feature-gated `rs256` `github-app` (`DK-38`, narrowed `repositories` and `permissions` via `aws-lc-rs` RS256 JWT or `--kms-signer-cmd`, `rustls` preferring `X25519MLKEM768`, Linux `PR_SET_DUMPABLE=0`, automatic child-exit and `cutoff --run` revocation).
+- Added non-interactive `nightlatch exec` supporting `vault`, `doppler` (`DK-36`, `--doppler-token-file`, `--doppler-token-fd`, or `DOPPLER_TOKEN`, zero disk writes), and feature-gated `rs256` `github-app` (`DK-38`, narrowed `repositories` and `permissions` via `aws-lc-rs` RS256 JWT or `--kms-signer-cmd`, `rustls` preferring `X25519MLKEM768`, Linux `PR_SET_DUMPABLE=0`, automatic child-exit and `cutoff --run` revocation). Pre-built release binaries ship with `rs256` enabled while default source builds omit TLS and asymmetric crates unless `--features rs256` is passed.
 - Added global `--headless` CI mode (`DK-37`) refusing keychain custody or missing env passphrases at exit `3` (`interaction_required`), and enabled `vendored` Linux Secret Service transport so Linux binaries run with stdin closed and zero host `libdbus-1.so.3`.
 - Added global `--format json|text` structured stderr error envelopes (`DK-39`) and documented exit codes `0` through `7` (`refusal`, `caller_error`, `interaction_required`, `upstream_unavailable`, `upstream_auth_failed`, `scope_denied`, `feature_unavailable`), updated `packaging/homebrew/render-formula.sh` for strict Homebrew audits, and bumped version parity to `0.5.0`.
 

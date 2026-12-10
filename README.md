@@ -150,7 +150,7 @@ Every `nightlatch-envelope/1` file stores its key custody route (`keychain` or `
 
 ## MCP Server and AI Client Plugins
 
-Nightlatch `v0.5.0` includes a strict non-secret local stdio MCP server (`nightlatch mcp`), client setup generators, multi-client AI plugin manifests, an operator skill, pre-tool hook recipes, and non-interactive CI secret execution (`--headless`, `--format json`, `exec --source vault|doppler|github-app`). Raw credential values can never be enrolled, read, or redeemed over MCP.
+Nightlatch `v0.5.0` includes a strict non-secret local stdio MCP server (`nightlatch mcp`), client setup generators, multi-client AI plugin manifests, an operator skill, pre-tool hook recipes, and non-interactive CI secret execution (`--headless`, `--format json`, `exec --source vault|doppler|github-app`). Pre-built release binaries enable feature `rs256` for HTTPS Doppler and GitHub App endpoints, while default `cargo build` and `cargo install` keep TLS and asymmetric crates out unless `--features rs256` is passed. Raw credential values can never be enrolled, read, or redeemed over MCP.
 
 ```text
 /plugin install nightlatch --marketplace david-engelmann/nightlatch

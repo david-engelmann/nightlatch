@@ -46,6 +46,8 @@ Global flags `--headless`, `--format text|json`, `--state PATH`, and `--route ke
 | `6` | `scope_denied` | Missing or invalid `--repo` / `--permission` narrowing, or upstream `403`/`422` scope refusal |
 | `7` | `feature_unavailable` | HTTPS request or `--source github-app` invoked on a build without feature `rs256` |
 
+Pre-built release archives enable `rs256` for HTTPS Doppler and GitHub App endpoints. Default source builds omit TLS and asymmetric crates unless compiled with `--features rs256`.
+
 ## Usage examples
 
 ```sh

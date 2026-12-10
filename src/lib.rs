@@ -2045,6 +2045,11 @@ pub fn rekey(
     if current.route.is_some() {
         return Err(route_beside_standing_store());
     }
+    if github_app::gh_tokens_path(state_path).exists() {
+        return Err(Error::Refusal(
+            "active tracked GitHub App tokens exist in the gh-tokens ledger, finish or run cutoff before rekeying".to_string(),
+        ));
+    }
     let mut session = Session::open(state_path, current, now)?;
     if !session.exists {
         return Err(Error::Refusal(

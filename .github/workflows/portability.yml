@@ -26,6 +26,8 @@ jobs:
         run: cargo fmt --check
       - name: Run the linter on macOS
         run: cargo clippy --all-targets -- -D warnings
+      - name: Verify rs256 feature build on macOS
+        run: cargo check --locked --features rs256 --bin nightlatch
   test-windows:
     runs-on: windows-latest
     steps:
@@ -44,6 +46,8 @@ jobs:
         run: cargo fmt --check
       - name: Run the linter on Windows
         run: cargo clippy --all-targets -- -D warnings
+      - name: Verify rs256 feature build on Windows
+        run: cargo check --locked --features rs256 --bin nightlatch
   test-linux-secret-service:
     runs-on: ubuntu-latest
     steps:
@@ -81,7 +85,7 @@ jobs:
       - name: Build glibc 2.28 compatible binary with cargo-zigbuild
         run: |
           export PATH="$HOME/.local/bin:$PATH"
-          cargo zigbuild --release --locked --bin nightlatch --target x86_64-unknown-linux-gnu.2.28
+          cargo zigbuild --release --locked --features rs256 --bin nightlatch --target x86_64-unknown-linux-gnu.2.28
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: nightlatch-linux-compat
@@ -117,7 +121,7 @@ jobs:
           TMP_DIR="$(mktemp -d)"
           trap 'rm -rf "$TMP_DIR"' EXIT
           printf 'SYNTHETIC-CI-SECRET\n' > "$TMP_DIR/val.txt"
-          export NIGHTLATCH_PASSPHRASE="SYNTHETIC-CI-CONTAINER-PASS"
+          export NIGHTLATCH_PASSPHRASE=$(date +%s)-$$
           ./nightlatch --headless --state "$TMP_DIR/vault.json" --route passphrase enroll --name svc --value-file "$TMP_DIR/val.txt" --scope "api:read" </dev/null
           TOKEN="$(./nightlatch --headless --state "$TMP_DIR/vault.json" grant --credential svc --scope "api:read" --ttl 60 | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
           ./nightlatch --headless --state "$TMP_DIR/vault.json" exec --source vault --token "$TOKEN" --scope "api:read" --env CI_SECRET -- sh -c 'test "$CI_SECRET" = "SYNTHETIC-CI-SECRET"' </dev/null

@@ -51,6 +51,12 @@ pub(crate) fn read_fd_utf8(fd: i32, label: &str) -> Result<Zeroizing<String>, Er
     if dup_fd < 0 {
         return Err(Error::Io(std::io::Error::last_os_error()));
     }
+    if fd > 2 {
+        let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+        if flags >= 0 {
+            let _ = unsafe { libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) };
+        }
+    }
     let mut file = unsafe { std::fs::File::from_raw_fd(dup_fd) };
     let mut buf = Zeroizing::new(Vec::new());
     file.read_to_end(&mut buf)?;
@@ -153,7 +159,7 @@ pub fn fetch_secret(
             })?;
             let val = parsed
                 .value
-                .and_then(|v| v.raw.or(v.computed))
+                .and_then(|v| v.computed.or(v.raw))
                 .ok_or_else(|| {
                     Error::Refusal(format!(
                         "Doppler secret {secret_name} returned no value field"

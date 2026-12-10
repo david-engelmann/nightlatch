@@ -153,9 +153,9 @@ jobs:
         run: |
           if [ "$(uname -s)" = "Linux" ]; then
             export PATH="$HOME/.local/bin:$PATH"
-            cargo zigbuild --release --locked --bin nightlatch --target "${TARGET_TRIPLE}.2.28"
+            cargo zigbuild --release --locked --features rs256 --bin nightlatch --target "${TARGET_TRIPLE}.2.28"
           else
-            cargo build --release --locked --bin nightlatch --target "$TARGET_TRIPLE"
+            cargo build --release --locked --features rs256 --bin nightlatch --target "$TARGET_TRIPLE"
           fi
           python - <<'PY'
           import hashlib, os, pathlib, tarfile, tomllib, zipfile

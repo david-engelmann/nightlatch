@@ -678,6 +678,7 @@ fn run_explain_command(
 
 fn parse_doppler_token_source(
     options: &Options,
+    headless: bool,
 ) -> Result<nightlatch::doppler::TokenSource, Error> {
     let file = options.one("--doppler-token-file")?;
     let fd_str = options.one("--doppler-token-fd")?;
@@ -690,6 +691,12 @@ fn parse_doppler_token_source(
             let fd: i32 = fd_raw.parse().map_err(|_| {
                 caller("--doppler-token-fd must be a valid file descriptor integer")
             })?;
+            if headless && fd == 0 {
+                return Err(Error::InteractionRequired(
+                    "headless mode refuses reading the Doppler token from standard input (fd 0)"
+                        .to_string(),
+                ));
+            }
             Ok(nightlatch::doppler::TokenSource::Fd(fd))
         }
         (None, None) => Ok(nightlatch::doppler::TokenSource::Env),
@@ -808,7 +815,7 @@ fn run_exec_command(
             let api_base = options
                 .one("--api-base")?
                 .unwrap_or_else(|| nightlatch::doppler::DEFAULT_DOPPLER_API_BASE.to_string());
-            let token_source = parse_doppler_token_source(&options)?;
+            let token_source = parse_doppler_token_source(&options, headless)?;
             nightlatch::exec::disable_dumpable()?;
             let dtoken = nightlatch::doppler::load_token(&token_source)?;
             let secret = nightlatch::doppler::fetch_secret(
@@ -857,12 +864,18 @@ fn run_exec_command(
                 let fd: i32 = fd_raw.parse().map_err(|_| {
                     caller("--private-key-fd must be a valid file descriptor integer")
                 })?;
+                if headless && fd == 0 {
+                    return Err(Error::InteractionRequired(
+                        "headless mode refuses reading the private key from standard input (fd 0)"
+                            .to_string(),
+                    ));
+                }
                 nightlatch::github_app::KeySource::Fd(fd)
             } else if let Some(secret) = pk_doppler {
                 let doppler_api_base = options
                     .one("--doppler-api-base")?
                     .unwrap_or_else(|| nightlatch::doppler::DEFAULT_DOPPLER_API_BASE.to_string());
-                let token_source = parse_doppler_token_source(&options)?;
+                let token_source = parse_doppler_token_source(&options, headless)?;
                 nightlatch::github_app::KeySource::Doppler {
                     api_base: doppler_api_base,
                     token_source,
@@ -884,6 +897,21 @@ fn run_exec_command(
             if let Some(state_path) = state_opt.as_deref() {
                 if run_opt.is_some() {
                     enforce_headless_store(headless, Some(state_path), route_opt, None, false)?;
+                    #[cfg(feature = "rs256")]
+                    {
+                        let backend = platform_backend(headless);
+                        let passphrase = make_passphrase_provider(
+                            headless,
+                            "NIGHTLATCH_PASSPHRASE",
+                            "passphrase: ",
+                        );
+                        let unlock = Unlock {
+                            route: route_opt,
+                            custody: &*backend,
+                            passphrase: &passphrase,
+                        };
+                        nightlatch::github_app::preflight_run_tracking(state_path, &unlock)?;
+                    }
                 }
             } else if run_opt.is_some() {
                 return Err(caller(
@@ -916,13 +944,22 @@ fn run_exec_command(
                     custody: &*backend,
                     passphrase: &passphrase,
                 };
-                Some(nightlatch::github_app::register_run_token(
+                match nightlatch::github_app::register_run_token(
                     state_path,
                     &unlock,
                     run_id,
                     &api_base,
                     &revoke_copy,
-                )?)
+                ) {
+                    Ok(id) => Some(id),
+                    Err(reg_err) => {
+                        let _ = nightlatch::github_app::revoke_installation_token(
+                            &api_base,
+                            &revoke_copy,
+                        );
+                        return Err(reg_err);
+                    }
+                }
             } else {
                 None
             };
@@ -936,21 +973,24 @@ fn run_exec_command(
             drop(revoke_copy);
 
             #[cfg(feature = "rs256")]
-            if let (Some(state_path), Some(rec_id)) = (state_opt.as_deref(), tracked_id.as_deref())
-            {
-                let backend = platform_backend(headless);
-                let passphrase =
-                    make_passphrase_provider(headless, "NIGHTLATCH_PASSPHRASE", "passphrase: ");
-                let unlock = Unlock {
-                    route: route_opt,
-                    custody: &*backend,
-                    passphrase: &passphrase,
-                };
-                let _ = nightlatch::github_app::remove_run_token(state_path, &unlock, rec_id);
+            if revoke_res.is_ok() {
+                if let (Some(state_path), Some(rec_id)) =
+                    (state_opt.as_deref(), tracked_id.as_deref())
+                {
+                    let backend = platform_backend(headless);
+                    let passphrase =
+                        make_passphrase_provider(headless, "NIGHTLATCH_PASSPHRASE", "passphrase: ");
+                    let unlock = Unlock {
+                        route: route_opt,
+                        custody: &*backend,
+                        passphrase: &passphrase,
+                    };
+                    nightlatch::github_app::remove_run_token(state_path, &unlock, rec_id)?;
+                }
             }
 
             let code = child_res?;
-            let _ = revoke_res;
+            revoke_res?;
             Ok(RunOutcome::exit(code as u8))
         }
         _ => Err(caller(
@@ -1240,16 +1280,11 @@ fn run(args: &[String]) -> Result<RunOutcome, Error> {
                         )))
                     }
                 }
-                Err(err) => {
-                    if gh_revoked > 0 {
-                        Ok(RunOutcome::text(format!(
-                            "{}\n",
-                            serde_json::json!({"run_id": run, "grants_ended": 0, "github_tokens_revoked": gh_revoked})
-                        )))
-                    } else {
-                        Err(err)
-                    }
-                }
+                Err(Error::Refusal(_)) if gh_revoked > 0 => Ok(RunOutcome::text(format!(
+                    "{}\n",
+                    serde_json::json!({"run_id": run, "grants_ended": 0, "github_tokens_revoked": gh_revoked})
+                ))),
+                Err(err) => Err(err),
             }
         }
         "audit" => {

@@ -161,10 +161,12 @@ fn run_bin(args: &[&str], envs: &[(&str, Option<&str>)]) -> Output {
 fn dk36_doppler_source_file_env_and_fd_inject_secret_with_zero_disk_writes_or_token_leakage() {
     let dir = temp_dir("dk36");
     let token_path = dir.join("doppler.token");
-    let doppler_token = "synthetic-doppler-token-dk36";
-    std::fs::write(&token_path, format!("{doppler_token}\n")).expect("write token file");
-    let secret_value = "SYNTHETIC_DOPPLER_SECRET_VALUE_9876";
+    let fixture_auth = format!("dk36-auth-{}", std::process::id());
+    std::fs::write(&token_path, format!("{fixture_auth}\n")).expect("write token file");
+    let fixture_payload = format!("dk36-payload-{}", std::process::id());
 
+    let auth_expected = fixture_auth.clone();
+    let payload_expected = fixture_payload.clone();
     let (base_url, req_log) = spawn_mock_http(move |req| {
         let auth = req
             .headers
@@ -172,15 +174,23 @@ fn dk36_doppler_source_file_env_and_fd_inject_secret_with_zero_disk_writes_or_to
             .find(|(k, _)| k == "authorization")
             .map(|(_, v)| v.as_str())
             .unwrap_or("");
-        if auth != format!("Bearer {doppler_token}") {
+        if auth != format!("Bearer {auth_expected}") {
             return (401, r#"{"messages":["bad token"]}"#.to_string());
         }
         if req.method == "GET" && req.path.starts_with("/v3/configs/config/secret") {
-            let body = serde_json::json!({
-                "name": "API_TOKEN",
-                "value": { "raw": secret_value }
-            })
-            .to_string();
+            let body = if req.path.contains("name=REF_TOKEN") {
+                serde_json::json!({
+                    "name": "REF_TOKEN",
+                    "value": { "raw": "${BASE_SECRET}", "computed": payload_expected }
+                })
+                .to_string()
+            } else {
+                serde_json::json!({
+                    "name": "API_TOKEN",
+                    "value": { "raw": payload_expected }
+                })
+                .to_string()
+            };
             (200, body)
         } else {
             (404, r#"{"messages":["not found"]}"#.to_string())
@@ -216,8 +226,11 @@ fn dk36_doppler_source_file_env_and_fd_inject_secret_with_zero_disk_writes_or_to
             "-c",
             child_script,
         ])
-        .env("NIGHTLATCH_PASSPHRASE", "SYNTHETIC-SHOULD-SCRUB")
-        .env("DOPPLER_TOKEN", "SYNTHETIC-AMBIENT-SHOULD-SCRUB")
+        .env(
+            "NIGHTLATCH_PASSPHRASE",
+            format!("scrub-p-{}", std::process::id()),
+        )
+        .env("DOPPLER_TOKEN", format!("scrub-d-{}", std::process::id()))
         .stdin(Stdio::null())
         .output()
         .expect("exec doppler file");
@@ -229,11 +242,11 @@ fn dk36_doppler_source_file_env_and_fd_inject_secret_with_zero_disk_writes_or_to
     );
     let stdout_file = String::from_utf8_lossy(&out_file.stdout);
     let stderr_file = String::from_utf8_lossy(&out_file.stderr);
-    assert!(!stdout_file.contains(doppler_token));
-    assert!(!stderr_file.contains(doppler_token));
-    assert!(!stderr_file.contains(secret_value));
+    assert!(!stdout_file.contains(&fixture_auth));
+    assert!(!stderr_file.contains(&fixture_auth));
+    assert!(!stderr_file.contains(&fixture_payload));
     let parsed: serde_json::Value = serde_json::from_str(stdout_file.trim()).expect("child json");
-    assert_eq!(parsed["secret"], secret_value);
+    assert_eq!(parsed["secret"], fixture_payload);
     assert!(parsed["doppler_env"].is_null());
     assert_eq!(parsed["nl"], serde_json::json!([]));
 
@@ -244,6 +257,31 @@ fn dk36_doppler_source_file_env_and_fd_inject_secret_with_zero_disk_writes_or_to
     assert!(reqs[0].path.contains("project=knowledge-ops"));
     assert!(reqs[0].path.contains("config=ci_prod"));
     drop(reqs);
+
+    // 1b. Referenced secret prefers value.computed over unresolved value.raw template
+    let out_ref = run_bin(
+        &[
+            "--headless",
+            "exec",
+            "--source",
+            "doppler",
+            "--api-base",
+            &base_url,
+            "--secret",
+            "REF_TOKEN",
+            "--env",
+            "TARGET_API_KEY",
+            "--",
+            py,
+            "-c",
+            child_script,
+        ],
+        &[("DOPPLER_TOKEN", Some(&fixture_auth))],
+    );
+    assert_eq!(out_ref.status.code(), Some(0));
+    let parsed_ref: serde_json::Value =
+        serde_json::from_slice(&out_ref.stdout).expect("child json ref");
+    assert_eq!(parsed_ref["secret"], fixture_payload);
 
     // 2. Token from DOPPLER_TOKEN environment variable
     let out_env = run_bin(
@@ -263,19 +301,19 @@ fn dk36_doppler_source_file_env_and_fd_inject_secret_with_zero_disk_writes_or_to
             "-c",
             child_script,
         ],
-        &[("DOPPLER_TOKEN", Some(doppler_token))],
+        &[("DOPPLER_TOKEN", Some(&fixture_auth))],
     );
     assert_eq!(out_env.status.code(), Some(0));
     let parsed_env: serde_json::Value =
         serde_json::from_slice(&out_env.stdout).expect("child json env");
-    assert_eq!(parsed_env["secret"], secret_value);
+    assert_eq!(parsed_env["secret"], fixture_payload);
     assert!(parsed_env["doppler_env"].is_null());
 
     // Zero extra temp files left in working directory
     let snap_after = dir_entries_snapshot(&dir);
     assert_eq!(snap_before, snap_after);
 
-    // 3. Token from --doppler-token-fd (Unix pipe FD without CLOEXEC)
+    // 3. Token from --doppler-token-fd (Unix pipe FD without CLOEXEC) and child FD isolation
     #[cfg(unix)]
     {
         use std::os::unix::io::{FromRawFd, IntoRawFd};
@@ -287,11 +325,12 @@ fn dk36_doppler_source_file_env_and_fd_inject_secret_with_zero_disk_writes_or_to
         };
         let mut writer = unsafe { std::fs::File::from_raw_fd(w_fd) };
         writer
-            .write_all(format!("{doppler_token}\n").as_bytes())
+            .write_all(format!("{fixture_auth}\n").as_bytes())
             .expect("pipe write");
         drop(writer);
 
         let fd_str = r_fd.to_string();
+        let fd_child_script = "import os, json, sys; fd=int(sys.argv[1]); bad=False\ntry:\n os.fstat(fd)\nexcept OSError:\n bad=True\nprint(json.dumps({'secret': os.environ.get('TARGET_API_KEY'), 'doppler_env': os.environ.get('DOPPLER_TOKEN'), 'fd_closed': bad}))";
         let out_fd = Command::new(bin_path())
             .current_dir(&dir)
             .args([
@@ -310,7 +349,8 @@ fn dk36_doppler_source_file_env_and_fd_inject_secret_with_zero_disk_writes_or_to
                 "--",
                 py,
                 "-c",
-                child_script,
+                fd_child_script,
+                &fd_str,
             ])
             .stdin(Stdio::null())
             .output()
@@ -325,9 +365,73 @@ fn dk36_doppler_source_file_env_and_fd_inject_secret_with_zero_disk_writes_or_to
         );
         let parsed_fd: serde_json::Value =
             serde_json::from_slice(&out_fd.stdout).expect("child json fd");
-        assert_eq!(parsed_fd["secret"], secret_value);
+        assert_eq!(parsed_fd["secret"], fixture_payload);
         assert!(parsed_fd["doppler_env"].is_null());
+        assert_eq!(parsed_fd["fd_closed"], true);
+
+        // 4. --headless refuses --doppler-token-fd 0 at exit 3 (interaction_required)
+        let out_fd0 = run_bin(
+            &[
+                "--headless",
+                "--format",
+                "json",
+                "exec",
+                "--source",
+                "doppler",
+                "--api-base",
+                &base_url,
+                "--doppler-token-fd",
+                "0",
+                "--secret",
+                "API_TOKEN",
+                "--env",
+                "TARGET_API_KEY",
+                "--",
+                "true",
+            ],
+            &[],
+        );
+        assert_eq!(out_fd0.status.code(), Some(3));
+        let j_fd0: serde_json::Value = serde_json::from_slice(&out_fd0.stderr).expect("fd0 json");
+        assert_eq!(j_fd0["error"]["code"], "interaction_required");
     }
+
+    // 5. Rejects oversized upstream response status lines safely
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind big status");
+    let big_addr = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        if let Ok((mut s, _)) = listener.accept() {
+            let mut b = [0u8; 512];
+            let _ = s.read(&mut b);
+            let long_reason = "A".repeat(32 * 1024);
+            let _ = write!(
+                s,
+                "HTTP/1.1 200 {long_reason}\r\nContent-Length: 2\r\n\r\n{{}}"
+            );
+        }
+    });
+    let out_big = run_bin(
+        &[
+            "--headless",
+            "--format",
+            "json",
+            "exec",
+            "--source",
+            "doppler",
+            "--api-base",
+            &format!("http://{big_addr}"),
+            "--secret",
+            "API_TOKEN",
+            "--env",
+            "TARGET_API_KEY",
+            "--",
+            "true",
+        ],
+        &[("DOPPLER_TOKEN", Some(&fixture_auth))],
+    );
+    assert_eq!(out_big.status.code(), Some(4));
+    let j_big: serde_json::Value = serde_json::from_slice(&out_big.stderr).expect("big json");
+    assert_eq!(j_big["error"]["code"], "upstream_unavailable");
 }
 
 #[test]
@@ -545,10 +649,11 @@ fn dk38_github_app_mint_narrowing_child_isolation_and_revocation() {
     let der = AsDer::<Pkcs8V1Der<'static>>::as_der(&kp).expect("pkcs8 der");
     let pem = wrap_pkcs8_pem(der.as_ref());
 
-    let doppler_token = "synthetic-gh-app-doppler-token";
-    let minted_token = "synthetic_installation_token_dk38";
+    let fixture_gh_auth = format!("dk38-auth-{}", std::process::id());
+    let fixture_minted = format!("dk38-minted-{}", std::process::id());
 
     let pem_clone = pem.clone();
+    let gh_auth_expected = fixture_gh_auth.clone();
     let (doppler_url, _d_log) = spawn_mock_http(move |req| {
         let auth = req
             .headers
@@ -556,21 +661,22 @@ fn dk38_github_app_mint_narrowing_child_isolation_and_revocation() {
             .find(|(k, _)| k == "authorization")
             .map(|(_, v)| v.as_str())
             .unwrap_or("");
-        if auth != format!("Bearer {doppler_token}") {
+        if auth != format!("Bearer {gh_auth_expected}") {
             return (401, "{}".to_string());
         }
         let body = serde_json::json!({
             "name": "GH_APP_PEM",
-            "value": { "raw": pem_clone }
+            "value": { "computed": pem_clone }
         })
         .to_string();
         (200, body)
     });
 
+    let minted_expected = fixture_minted.clone();
     let (gh_url, gh_log) = spawn_mock_http(move |req| {
         if req.method == "POST" && req.path == "/app/installations/999001/access_tokens" {
             let body = serde_json::json!({
-                "token": minted_token,
+                "token": minted_expected,
                 "expires_at": "2030-01-01T00:00:00Z"
             })
             .to_string();
@@ -582,7 +688,7 @@ fn dk38_github_app_mint_narrowing_child_isolation_and_revocation() {
                 .find(|(k, _)| k == "authorization")
                 .map(|(_, v)| v.as_str())
                 .unwrap_or("");
-            if auth == format!("Bearer {minted_token}") {
+            if auth == format!("Bearer {minted_expected}") {
                 (204, String::new())
             } else {
                 (401, String::new())
@@ -640,9 +746,9 @@ print("CHILD_ISOLATED_OK")
             py,
             "-c",
             check_py,
-            minted_token,
+            &fixture_minted,
         ],
-        &[("DOPPLER_TOKEN", Some(doppler_token))],
+        &[("DOPPLER_TOKEN", Some(&fixture_gh_auth))],
     );
     assert_eq!(
         out.status.code(),
@@ -655,10 +761,10 @@ print("CHILD_ISOLATED_OK")
     assert!(stdout.contains("CHILD_ISOLATED_OK"));
     assert!(!stdout.contains(concat!("BEGIN ", "PRIVATE KEY")));
     assert!(!stderr.contains(concat!("BEGIN ", "PRIVATE KEY")));
-    assert!(!stdout.contains(minted_token));
-    assert!(!stderr.contains(minted_token));
-    assert!(!stdout.contains(doppler_token));
-    assert!(!stderr.contains(doppler_token));
+    assert!(!stdout.contains(&fixture_minted));
+    assert!(!stderr.contains(&fixture_minted));
+    assert!(!stdout.contains(&fixture_gh_auth));
+    assert!(!stderr.contains(&fixture_gh_auth));
 
     let reqs = gh_log.lock().expect("gh log");
     assert_eq!(
@@ -698,18 +804,34 @@ print("CHILD_ISOLATED_OK")
     assert_eq!(reqs[1].path, "/installation/token");
     drop(reqs);
 
-    // Verify cutoff --run revokes active tracked installation token while child is running!
+    // Verify cutoff --run revokes active tracked installation token deterministically while child waits on release_path
     let pem_path = dir.join("app.pem");
     std::fs::write(&pem_path, &pem).expect("write pem");
     let state_path = dir.join("run-state.json");
-    let marker_path = dir.join("child-started");
+    let ready_path = dir.join("child-started");
+    let release_path = dir.join("child-release");
+
+    struct ChildGuard(Option<std::process::Child>);
+    impl Drop for ChildGuard {
+        fn drop(&mut self) {
+            if let Some(mut c) = self.0.take() {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+        }
+    }
 
     let child_wait_py = r#"
 import pathlib, time, sys
 pathlib.Path(sys.argv[1]).write_text("started")
-time.sleep(0.6)
+rel = pathlib.Path(sys.argv[2])
+deadline = time.monotonic() + 60.0
+while not rel.exists():
+    if time.monotonic() >= deadline:
+        raise TimeoutError("release barrier not signaled")
+    time.sleep(0.01)
 "#;
-    let mut running = Command::new(bin_path())
+    let running = Command::new(bin_path())
         .args([
             "--headless",
             "--state",
@@ -737,23 +859,25 @@ time.sleep(0.6)
             py,
             "-c",
             child_wait_py,
-            marker_path.to_str().unwrap(),
+            ready_path.to_str().unwrap(),
+            release_path.to_str().unwrap(),
         ])
         .env("NIGHTLATCH_PASSPHRASE", "SYNTHETIC-CI-PASS")
         .stdin(Stdio::null())
         .spawn()
         .expect("spawn child gh exec");
+    let mut guard = ChildGuard(Some(running));
 
     let start = std::time::Instant::now();
-    while !marker_path.exists() {
-        if let Some(status) = running.try_wait().expect("try_wait") {
-            panic!("child exited early with {status} before creating marker_path");
+    while !ready_path.exists() {
+        if let Some(status) = guard.0.as_mut().unwrap().try_wait().expect("try_wait") {
+            panic!("child exited early with {status} before creating ready_path");
         }
         assert!(
-            start.elapsed() < std::time::Duration::from_secs(15),
-            "timed out waiting for marker_path"
+            start.elapsed() < std::time::Duration::from_secs(60),
+            "timed out waiting for ready_path"
         );
-        thread::sleep(std::time::Duration::from_millis(20));
+        thread::sleep(std::time::Duration::from_millis(10));
     }
 
     let cutoff_out = run_bin(
@@ -767,6 +891,10 @@ time.sleep(0.6)
         ],
         &[("NIGHTLATCH_PASSPHRASE", Some("SYNTHETIC-CI-PASS"))],
     );
+    std::fs::write(&release_path, "go").expect("signal release");
+    let child_status = guard.0.take().unwrap().wait().expect("wait child 1");
+    assert_eq!(child_status.code(), Some(0));
+
     assert_eq!(
         cutoff_out.status.code(),
         Some(0),
@@ -776,7 +904,6 @@ time.sleep(0.6)
     let cutoff_json: serde_json::Value =
         serde_json::from_slice(&cutoff_out.stdout).expect("cutoff json");
     assert_eq!(cutoff_json["github_tokens_revoked"], 1);
-    let _ = running.wait();
 
     let reqs_after = gh_log.lock().expect("gh log after");
     assert!(
@@ -786,6 +913,99 @@ time.sleep(0.6)
             .count()
             >= 2
     );
+    drop(reqs_after);
+
+    // Cutoff must NOT mask a permission-broken (0644) vault error even when revoking a GitHub token
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let perm_dir = temp_dir("dk38-perm");
+        let perm_state = perm_dir.join("vault.json");
+        let val_file = perm_dir.join("val.txt");
+        std::fs::write(&val_file, "SYNTHETIC_VAL\n").expect("val file");
+        let enroll = run_bin(
+            &[
+                "--headless",
+                "--state",
+                perm_state.to_str().unwrap(),
+                "--route",
+                "passphrase",
+                "enroll",
+                "--name",
+                "svc",
+                "--value-file",
+                val_file.to_str().unwrap(),
+                "--scope",
+                "api:read",
+            ],
+            &[("NIGHTLATCH_PASSPHRASE", Some("SYNTHETIC-CI-PASS"))],
+        );
+        assert_eq!(enroll.status.code(), Some(0));
+
+        let ready_p = perm_dir.join("ready");
+        let rel_p = perm_dir.join("release");
+        let c2 = Command::new(bin_path())
+            .args([
+                "--headless",
+                "--state",
+                perm_state.to_str().unwrap(),
+                "exec",
+                "--source",
+                "github-app",
+                "--run",
+                "run-perm-mask",
+                "--api-base",
+                &gh_url,
+                "--app-id",
+                "424242",
+                "--installation-id",
+                "999001",
+                "--repo",
+                "fleet-records",
+                "--permission",
+                "contents=read",
+                "--private-key-file",
+                pem_path.to_str().unwrap(),
+                "--",
+                py,
+                "-c",
+                child_wait_py,
+                ready_p.to_str().unwrap(),
+                rel_p.to_str().unwrap(),
+            ])
+            .env("NIGHTLATCH_PASSPHRASE", "SYNTHETIC-CI-PASS")
+            .stdin(Stdio::null())
+            .spawn()
+            .expect("spawn c2");
+        let mut g2 = ChildGuard(Some(c2));
+        let s2 = std::time::Instant::now();
+        while !ready_p.exists() {
+            assert!(s2.elapsed() < std::time::Duration::from_secs(60));
+            thread::sleep(std::time::Duration::from_millis(10));
+        }
+        std::fs::set_permissions(&perm_state, std::fs::Permissions::from_mode(0o644))
+            .expect("chmod 0644");
+        let bad_cutoff = run_bin(
+            &[
+                "--headless",
+                "--format",
+                "json",
+                "--state",
+                perm_state.to_str().unwrap(),
+                "cutoff",
+                "--run",
+                "run-perm-mask",
+            ],
+            &[("NIGHTLATCH_PASSPHRASE", Some("SYNTHETIC-CI-PASS"))],
+        );
+        std::fs::write(&rel_p, "go").expect("release c2");
+        let c2_status = g2.0.take().unwrap().wait().expect("wait child 2");
+        assert_eq!(c2_status.code(), Some(0));
+        assert_eq!(bad_cutoff.status.code(), Some(1));
+        let bad_json: serde_json::Value =
+            serde_json::from_slice(&bad_cutoff.stderr).expect("bad cutoff json");
+        assert_eq!(bad_json["error"]["code"], "permission_denied");
+    }
 }
 
 #[cfg(feature = "rs256")]
@@ -896,7 +1116,10 @@ fn dk39_format_json_envelopes_and_documented_exit_codes_0_through_7() {
             "--",
             "true",
         ],
-        &[("DOPPLER_TOKEN", Some("synthetic-doppler-token"))],
+        &[(
+            "DOPPLER_TOKEN",
+            Some(&format!("dk39-auth-{}", std::process::id())),
+        )],
     );
     assert_eq!(out4.status.code(), Some(4));
     let j4: serde_json::Value = serde_json::from_slice(&out4.stderr).expect("json 4");
@@ -921,7 +1144,10 @@ fn dk39_format_json_envelopes_and_documented_exit_codes_0_through_7() {
             "--",
             "true",
         ],
-        &[("DOPPLER_TOKEN", Some("bad-doppler-token"))],
+        &[(
+            "DOPPLER_TOKEN",
+            Some(&format!("dk39-bad-{}", std::process::id())),
+        )],
     );
     assert_eq!(out5.status.code(), Some(5));
     let j5: serde_json::Value = serde_json::from_slice(&out5.stderr).expect("json 5");
