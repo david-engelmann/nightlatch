@@ -1,0 +1,17 @@
+{
+  "name": "nightlatch",
+  "owner": {
+    "name": "david-engelmann",
+    "url": "https://github.com/david-engelmann"
+  },
+  "metadata": {
+    "description": "The nightlatch plugin, listed from the repository that builds it."
+  },
+  "plugins": [
+    {
+      "name": "nightlatch",
+      "source": "./",
+      "description": "Zero-secret capability broker inspector and run cutoff MCP server for nightlatch-envelope/1 credential vaults."
+    }
+  ]
+}

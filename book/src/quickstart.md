@@ -10,10 +10,10 @@ cargo binstall nightlatch
 curl -fsSL https://raw.githubusercontent.com/david-engelmann/nightlatch/v0.4.0/install.sh | sh
 ```
 
-macOS and Linux Homebrew formula from this repository checkout
+macOS and Linux Homebrew tap
 
 ```sh
-brew install --formula ./packaging/homebrew/nightlatch.rb
+brew install david-engelmann/tap/nightlatch
 ```
 
 Windows PowerShell
@@ -28,26 +28,27 @@ Set a synthetic test passphrase and enroll a credential from a file on disk, the
 
 ```sh
 export NIGHTLATCH_PASSPHRASE='SYNTHETIC-TEST-VALUE-passphrase'
+STATE="$PWD/vault.json"
 printf 'SYNTHETIC-TEST-VALUE-storage-key\n' > secret.txt
 
-nightlatch --state vault.json --route passphrase enroll \
+nightlatch --state "$STATE" --route passphrase enroll \
   --name storage-api --value-file secret.txt --scope artifacts:read
 rm secret.txt
 
-nightlatch doctor --state vault.json
+nightlatch doctor --state "$STATE"
 
-TOKEN=$(nightlatch --state vault.json grant \
+TOKEN=$(nightlatch --state "$STATE" grant \
   --credential storage-api --scope artifacts:read --ttl 300 --run run-1 \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
 
-nightlatch explain --state vault.json --token "$TOKEN" --scope artifacts:read --pretty
+nightlatch explain --state "$STATE" --token "$TOKEN" --scope artifacts:read --pretty
 
 git clone https://github.com/david-engelmann/nightlatch.git && cd nightlatch
-NIGHTLATCH_TOKEN=$TOKEN python3 examples/redeem_wrapper.py \
-  --state vault.json --scope artifacts:read --env-var STORAGE_TOKEN \
+NIGHTLATCH_TOKEN="$TOKEN" python3 examples/redeem_wrapper.py \
+  --state "$STATE" --scope artifacts:read --env-var STORAGE_TOKEN \
   -- /bin/sh -c 'test -n "$STORAGE_TOKEN"'
 
-nightlatch --state vault.json cutoff --run run-1
+nightlatch --state "$STATE" cutoff --run run-1
 ```
 
 Every inspection command keeps the credential secret, passphrase, and raw capability token out of stdout and audit files.

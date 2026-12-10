@@ -17,7 +17,8 @@ use crate::custody::KeyCustody;
 use crate::inspect::{doctor, explain};
 use crate::{cutoff, status, Error, GrantStatus, PassphraseSource, Scope, Unlock};
 
-const PROTOCOL_VERSION: &str = "2024-11-05";
+const SUPPORTED_VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2024-11-05"];
+const DEFAULT_PROTOCOL_VERSION: &str = "2025-06-18";
 const MAX_MCP_LINE_BYTES: usize = 1_048_576;
 
 struct StrictValue(Value);
@@ -112,6 +113,12 @@ fn tool_definitions() -> Value {
             {
                 "name": "nightlatch_doctor",
                 "description": "Inspect keychain backend availability and optional sealed store Unix 0600 permissions and envelope header metadata without decrypting secrets.",
+                "annotations": {
+                    "readOnlyHint": true,
+                    "destructiveHint": false,
+                    "idempotentHint": true,
+                    "openWorldHint": false
+                },
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -126,6 +133,12 @@ fn tool_definitions() -> Value {
             {
                 "name": "nightlatch_status",
                 "description": "Read non-secret custody route, credential scopes, grant statuses, and audit count from a sealed nightlatch store.",
+                "annotations": {
+                    "readOnlyHint": true,
+                    "destructiveHint": false,
+                    "idempotentHint": true,
+                    "openWorldHint": false
+                },
                 "inputSchema": {
                     "type": "object",
                     "required": ["state_path"],
@@ -141,6 +154,12 @@ fn tool_definitions() -> Value {
             {
                 "name": "nightlatch_list_grants",
                 "description": "List non-secret grant metadata (ids, scopes, run ids, and status) with optional run_id and status filtering.",
+                "annotations": {
+                    "readOnlyHint": true,
+                    "destructiveHint": false,
+                    "idempotentHint": true,
+                    "openWorldHint": false
+                },
                 "inputSchema": {
                     "type": "object",
                     "required": ["state_path"],
@@ -165,6 +184,12 @@ fn tool_definitions() -> Value {
             {
                 "name": "nightlatch_explain",
                 "description": "Explain sealed store status and optional grant_id or scope eligibility without printing secrets, raw tokens, or token hashes.",
+                "annotations": {
+                    "readOnlyHint": true,
+                    "destructiveHint": false,
+                    "idempotentHint": true,
+                    "openWorldHint": false
+                },
                 "inputSchema": {
                     "type": "object",
                     "required": ["state_path"],
@@ -188,6 +213,12 @@ fn tool_definitions() -> Value {
             {
                 "name": "nightlatch_cutoff",
                 "description": "Immediately cut off all live grants tagged with a given run_id across a standing nightlatch store.",
+                "annotations": {
+                    "readOnlyHint": false,
+                    "destructiveHint": true,
+                    "idempotentHint": true,
+                    "openWorldHint": false
+                },
                 "inputSchema": {
                     "type": "object",
                     "required": ["state_path", "run_id"],
@@ -450,17 +481,29 @@ pub fn handle_json_rpc_line(
     }
 
     match method {
-        "initialize" => Some(rpc_result(
-            req_id,
-            json!({
-                "protocolVersion": PROTOCOL_VERSION,
-                "capabilities": { "tools": {} },
-                "serverInfo": {
-                    "name": "nightlatch",
-                    "version": env!("CARGO_PKG_VERSION"),
-                }
-            }),
-        )),
+        "initialize" => {
+            let requested = obj
+                .get("params")
+                .and_then(|p| p.get("protocolVersion"))
+                .and_then(Value::as_str)
+                .unwrap_or(DEFAULT_PROTOCOL_VERSION);
+            let version = if SUPPORTED_VERSIONS.contains(&requested) {
+                requested
+            } else {
+                DEFAULT_PROTOCOL_VERSION
+            };
+            Some(rpc_result(
+                req_id,
+                json!({
+                    "protocolVersion": version,
+                    "capabilities": { "tools": {} },
+                    "serverInfo": {
+                        "name": "nightlatch",
+                        "version": env!("CARGO_PKG_VERSION"),
+                    }
+                }),
+            ))
+        }
         "ping" => Some(rpc_result(req_id, json!({}))),
         "tools/list" => Some(rpc_result(req_id, tool_definitions())),
         "tools/call" => {

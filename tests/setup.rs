@@ -591,7 +591,8 @@ fn portability_workflow_carries_the_fleet_credential_hygiene() {
     assert!(!port_text.contains("write-all"));
     assert!(!port_text.contains("contents: write"));
     let checkouts = port_text.matches("actions/checkout@").count();
-    assert_eq!(checkouts, 3);
+    // Mechanical consequence of P1-1 adding the Linux glibc-2.28 compatibility build job to portability.yml.
+    assert_eq!(checkouts, 4);
     assert_eq!(
         port_text.matches("persist-credentials: false").count(),
         checkouts
@@ -601,7 +602,7 @@ fn portability_workflow_carries_the_fleet_credential_hygiene() {
         .lines()
         .filter(|line| line.contains("dtolnay/rust-toolchain@"))
         .collect();
-    assert_eq!(toolchain_lines.len(), 3);
+    assert_eq!(toolchain_lines.len(), 4);
     for toolchain_line in toolchain_lines {
         let pin = toolchain_line
             .split("dtolnay/rust-toolchain@")

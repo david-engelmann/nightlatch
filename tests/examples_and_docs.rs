@@ -770,3 +770,76 @@ fn dk32_contract_docs_index_examples_index_and_handbook_are_clean() {
         assert_sanitized(&p, &text);
     }
 }
+
+#[test]
+fn p0_3_quickstart_state_path_works_across_cd() {
+    let bin = env!("CARGO_BIN_EXE_nightlatch");
+    let bin_dir = std::path::Path::new(bin).parent().unwrap();
+    let old_path = std::env::var_os("PATH").unwrap_or_default();
+    let mut joined_paths = vec![bin_dir.to_path_buf()];
+    joined_paths.extend(std::env::split_paths(&old_path));
+    let test_path = std::env::join_paths(joined_paths).unwrap();
+
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let empty_dir =
+        std::env::temp_dir().join(format!("nightlatch-p0-3-{}-{nanos}", std::process::id()));
+    std::fs::create_dir_all(&empty_dir).unwrap();
+    let clone_dir = empty_dir.join("nightlatch");
+    std::fs::create_dir_all(clone_dir.join("examples")).unwrap();
+    std::fs::copy(
+        repo_root().join("examples/redeem_wrapper.py"),
+        clone_dir.join("examples/redeem_wrapper.py"),
+    )
+    .unwrap();
+
+    let script = r#"set -eu
+export NIGHTLATCH_PASSPHRASE='SYNTHETIC-TEST-VALUE-passphrase'
+STATE="$PWD/demo.json"
+printf 'SYNTHETIC-TEST-VALUE-api-key
+' > api-key.txt
+
+nightlatch --state "$STATE" --route passphrase enroll   --name api-key --value-file api-key.txt --scope bucket:read
+rm api-key.txt
+
+nightlatch doctor --state "$STATE" >/dev/null
+
+TOKEN=$(nightlatch --state "$STATE" grant   --credential api-key --scope bucket:read --ttl 300 --run run-1   | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+
+nightlatch explain --state "$STATE" --token "$TOKEN" --scope bucket:read --pretty >/dev/null
+
+cd nightlatch
+NIGHTLATCH_TOKEN="$TOKEN" python3 examples/redeem_wrapper.py   --state "$STATE" --scope bucket:read --env-var DEMO_API_KEY   -- /bin/sh -c 'test -n "$DEMO_API_KEY"'
+
+nightlatch --state "$STATE" cutoff --run run-1
+"#;
+
+    let out = Command::new("sh")
+        .args(["-c", script])
+        .current_dir(&empty_dir)
+        .env("PATH", &test_path)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "quickstart flow failed: stdout={} stderr={}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let lines: Vec<&str> = stdout.lines().filter(|l| !l.trim().is_empty()).collect();
+    assert_eq!(
+        lines.len(),
+        2,
+        "expected enroll + cutoff lines, got: {stdout}"
+    );
+    let enrolled: serde_json::Value = serde_json::from_str(lines[0]).unwrap();
+    assert_eq!(enrolled["enrolled"], "api-key");
+    let cutoff: serde_json::Value = serde_json::from_str(lines[1]).unwrap();
+    assert_eq!(cutoff["grants_ended"], 1);
+    assert_eq!(cutoff["run_id"], "run-1");
+
+    let _ = std::fs::remove_dir_all(&empty_dir);
+}
