@@ -123,5 +123,5 @@ jobs:
           printf 'SYNTHETIC-CI-SECRET\n' > "$TMP_DIR/val.txt"
           export NIGHTLATCH_PASSPHRASE=$(date +%s)-$$
           ./nightlatch --headless --state "$TMP_DIR/vault.json" --route passphrase enroll --name svc --value-file "$TMP_DIR/val.txt" --scope "api:read" </dev/null
-          TOKEN="$(./nightlatch --headless --state "$TMP_DIR/vault.json" grant --credential svc --scope "api:read" --ttl 60 | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
-          ./nightlatch --headless --state "$TMP_DIR/vault.json" exec --source vault --token "$TOKEN" --scope "api:read" --env CI_SECRET -- sh -c 'test "$CI_SECRET" = "SYNTHETIC-CI-SECRET"' </dev/null
+          GRANT_CAP="$(./nightlatch --headless --state "$TMP_DIR/vault.json" grant --credential svc --scope "api:read" --ttl 60 | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
+          ./nightlatch --headless --state "$TMP_DIR/vault.json" exec --source vault --token "$GRANT_CAP" --scope "api:read" --env CI_SECRET -- sh -c 'test "$CI_SECRET" = "SYNTHETIC-CI-SECRET"' </dev/null
