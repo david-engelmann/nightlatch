@@ -13,7 +13,7 @@
 [![Crates.io](https://img.shields.io/crates/v/nightlatch)](https://crates.io/crates/nightlatch)
 [![Docs.rs](https://img.shields.io/docsrs/nightlatch)](https://docs.rs/nightlatch)
 [![Handbook](https://img.shields.io/badge/handbook-mdBook-blue)](https://david-engelmann.github.io/nightlatch/)
-[![Release v0.4.0](https://img.shields.io/github/v/release/david-engelmann/nightlatch)](https://github.com/david-engelmann/nightlatch/releases/tag/v0.4.0)
+[![Release v0.4.1](https://img.shields.io/github/v/release/david-engelmann/nightlatch)](https://github.com/david-engelmann/nightlatch/releases/tag/v0.4.1)
 [![Rust 1.91+](https://img.shields.io/badge/rust-1.91%2B-orange.svg)](https://www.rust-lang.org)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -105,13 +105,13 @@ cargo binstall nightlatch
 macOS and Linux SHA-256 verified release binary installer
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/david-engelmann/nightlatch/v0.4.0/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/david-engelmann/nightlatch/v0.4.1/install.sh | sh
 ```
 
 Windows PowerShell
 
 ```powershell
-powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/david-engelmann/nightlatch/v0.4.0/install.ps1 | iex"
+powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/david-engelmann/nightlatch/v0.4.1/install.ps1 | iex"
 ```
 
 Homebrew tap
@@ -126,7 +126,7 @@ Build directly from source in a local checkout
 cargo install --path .
 ```
 
-Prebuilt release tarballs, Windows zip archives, and `SHA256SUMS.txt` live on [the v0.4.0 GitHub Release](https://github.com/david-engelmann/nightlatch/releases/tag/v0.4.0).
+Prebuilt release tarballs, Windows zip archives, and `SHA256SUMS.txt` live on [the v0.4.1 GitHub Release](https://github.com/david-engelmann/nightlatch/releases/tag/v0.4.1).
 
 ## Architecture
 
@@ -150,7 +150,7 @@ Every `nightlatch-envelope/1` file stores its key custody route (`keychain` or `
 
 ## MCP Server and AI Client Plugins
 
-Nightlatch `v0.4.0` includes a strict non-secret local stdio MCP server (`nightlatch mcp`), client setup generators, multi-client AI plugin manifests, an operator skill, and pre-tool hook recipes. Raw credential values can never be enrolled, read, or redeemed over MCP.
+Nightlatch `v0.4.1` includes a strict non-secret local stdio MCP server (`nightlatch mcp`), client setup generators, multi-client AI plugin manifests, an operator skill, and pre-tool hook recipes. Raw credential values can never be enrolled, read, or redeemed over MCP.
 
 ```text
 /plugin install nightlatch --marketplace david-engelmann/nightlatch

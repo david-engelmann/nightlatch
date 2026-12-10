@@ -7,7 +7,7 @@ Install the prebuilt binary for macOS, Linux, or Windows, or build directly from
 ```sh
 cargo install nightlatch
 cargo binstall nightlatch
-curl -fsSL https://raw.githubusercontent.com/david-engelmann/nightlatch/v0.4.0/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/david-engelmann/nightlatch/v0.4.1/install.sh | sh
 ```
 
 macOS and Linux Homebrew tap
@@ -19,7 +19,7 @@ brew install david-engelmann/tap/nightlatch
 Windows PowerShell
 
 ```powershell
-powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/david-engelmann/nightlatch/v0.4.0/install.ps1 | iex"
+powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/david-engelmann/nightlatch/v0.4.1/install.ps1 | iex"
 ```
 
 ## Five-step vault workflow
