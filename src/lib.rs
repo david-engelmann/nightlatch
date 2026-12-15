@@ -779,14 +779,18 @@ pub(crate) fn fill_random(dest: &mut [u8]) -> Result<(), Error> {
 
 /// Generate a fixed-size byte array from the operating system random source, DK-P28.
 pub(crate) fn random_bytes<const N: usize>() -> Result<[u8; N], Error> {
-    let mut bytes = Vec::with_capacity(N);
+    let mut bytes = Zeroizing::new(Vec::with_capacity(N));
     while bytes.len() < N {
-        let word = getrandom::u64()
-            .map_err(|_| Error::Io(std::io::Error::other("the random source refused")))?;
+        let word = Zeroizing::new(
+            getrandom::u64()
+                .map_err(|_| Error::Io(std::io::Error::other("the random source refused")))?
+                .to_le_bytes(),
+        );
         let take = (N - bytes.len()).min(8);
-        bytes.extend_from_slice(&word.to_le_bytes()[..take]);
+        bytes.extend_from_slice(&word[..take]);
     }
     bytes
+        .as_slice()
         .try_into()
         .map_err(|_| Error::Io(std::io::Error::other("the random source refused")))
 }
