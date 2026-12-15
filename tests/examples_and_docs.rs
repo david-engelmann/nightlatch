@@ -391,12 +391,15 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
     assert!(arch_svg.contains("header (payload, route, store, opt kdf) AAD"));
 
     // Mechanical consequence of obligation DK-32 advancing nightlatch to v0.3.0
-    // and publishing nightlatch on crates.io and docs.rs (licensing shields.io/crates/).
+    // and publishing nightlatch on crates.io and docs.rs (licensing shields.io/crates/),
+    // plus deduplicating README.md visuals to the adaptive dark/light docs/media/ embeds
+    // while keeping docs/assets/*.svg validated on disk for GUIDE.md and external consumers.
     let readme = std::fs::read_to_string(repo_root().join("README.md")).expect("README.md");
     for needle in [
-        "![nightlatch overview](docs/assets/hero.svg)",
-        "![nightlatch architecture](docs/assets/architecture.svg)",
-        "![nightlatch safety stack](docs/assets/safety-stack.svg)",
+        "docs/media/nightlatch-lockup-dark.svg",
+        "docs/media/how-it-works-dark.svg",
+        "docs/media/custody-envelope-dark.svg",
+        "docs/media/safety-stack-dark.svg",
         "## Architecture",
         "grant receipts",
         "ci.yml/badge.svg",
