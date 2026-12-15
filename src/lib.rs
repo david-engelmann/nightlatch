@@ -777,6 +777,20 @@ pub(crate) fn fill_random(dest: &mut [u8]) -> Result<(), Error> {
     getrandom::fill(dest).map_err(|_| Error::Io(std::io::Error::other("the random source refused")))
 }
 
+/// Generate a fixed-size byte array from the operating system random source, DK-P28.
+pub(crate) fn random_bytes<const N: usize>() -> Result<[u8; N], Error> {
+    let mut bytes = Vec::with_capacity(N);
+    while bytes.len() < N {
+        let word = getrandom::u64()
+            .map_err(|_| Error::Io(std::io::Error::other("the random source refused")))?;
+        let take = (N - bytes.len()).min(8);
+        bytes.extend_from_slice(&word.to_le_bytes()[..take]);
+    }
+    bytes
+        .try_into()
+        .map_err(|_| Error::Io(std::io::Error::other("the random source refused")))
+}
+
 /// Take and validate the passphrase for one act, DK-19.
 ///
 /// The passphrase is a byte string of 1 to 1024 bytes. A caller that
@@ -861,8 +875,7 @@ pub(crate) fn establish_custody(
 ) -> Result<(Header, StoreKey), Error> {
     match route {
         Route::Keychain => {
-            let mut key_bytes = Zeroizing::new([0u8; KEY_LEN]);
-            fill_random(&mut *key_bytes)?;
+            let key_bytes = Zeroizing::new(random_bytes::<KEY_LEN>()?);
             let key = StoreKey::from_zeroizing(key_bytes);
             let store_id = random_hex(32)?;
             unlock
@@ -882,8 +895,7 @@ pub(crate) fn establish_custody(
         }
         Route::Passphrase => {
             let passphrase = take_passphrase(unlock)?;
-            let mut salt = [0u8; SALT_LEN];
-            fill_random(&mut salt)?;
+            let salt = random_bytes::<SALT_LEN>()?;
             let key = derive_key(&passphrase, &salt)
                 .map_err(|_| Error::Io(std::io::Error::other("the key derivation failed")))?;
             let store_id = random_hex(32)?;

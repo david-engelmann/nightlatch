@@ -120,6 +120,16 @@ fn passphrase_document_text(ctx: &Ctx, state: &PathBuf) -> String {
     decrypt_document(&raw, &key)
 }
 
+fn random_array<const N: usize>() -> [u8; N] {
+    let mut bytes = Vec::with_capacity(N);
+    while bytes.len() < N {
+        let word = getrandom::u64().expect("random source");
+        let take = (N - bytes.len()).min(8);
+        bytes.extend_from_slice(&word.to_le_bytes()[..take]);
+    }
+    bytes.try_into().expect("random array length")
+}
+
 /// Seal a document under a stated header and key, test side.
 ///
 /// The transplant and inner corruption pins build envelopes the
@@ -130,7 +140,7 @@ fn seal_text(header: &serde_json::Value, key: &StoreKey, plaintext: &str) -> Str
     use chacha20poly1305::aead::{Aead, Payload};
     use chacha20poly1305::{KeyInit, XChaCha20Poly1305, XNonce};
     let header_raw = header.to_string();
-    let nonce = [7u8; 24];
+    let nonce = random_array::<24>();
     let cipher = XChaCha20Poly1305::new(chacha20poly1305::Key::from_slice(key.as_bytes()));
     let ciphertext = cipher
         .encrypt(
@@ -798,7 +808,7 @@ fn edited_kdf_parameters_draw_the_locked_refusal() {
 fn an_envelope_over_a_corrupt_document_names_the_document() {
     let ctx = Ctx::with_passphrase(PASSPHRASE);
     let store_id = "ab".repeat(32);
-    let key = StoreKey::new([3u8; 32]);
+    let key = StoreKey::new(random_array::<32>());
     ctx.custody.store_key(&store_id, &key).unwrap();
     let header = serde_json::json!({
         "payload": "nightlatch-state/1",
@@ -2345,7 +2355,7 @@ mod audit_r27_dka48 {
         use chacha20poly1305::aead::{Aead, Payload};
         use chacha20poly1305::{KeyInit, XChaCha20Poly1305, XNonce};
         let header_raw = header.to_string();
-        let nonce = [7u8; 24];
+        let nonce = super::random_array::<24>();
         let cipher = XChaCha20Poly1305::new(chacha20poly1305::Key::from_slice(key.as_bytes()));
         let ciphertext = cipher
             .encrypt(
@@ -2367,7 +2377,7 @@ mod audit_r27_dka48 {
     /// under a key the fixture holds, standing at a fresh path.
     fn envelope_over(custody: &FixtureCustody, dir: &Path, payload: &[u8]) -> (PathBuf, String) {
         let store_id = "ab".repeat(32);
-        let key = StoreKey::new([3u8; 32]);
+        let key = StoreKey::new(super::random_array::<32>());
         custody.store_key(&store_id, &key).unwrap();
         let header = serde_json::json!({
             "payload": "nightlatch-state/1",

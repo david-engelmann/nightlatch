@@ -17,7 +17,7 @@ use crate::custody::{
     StoreKey, ARGON2_MEMORY_MAX_KIB, ARGON2_MEMORY_MIN_KIB, ARGON2_TIME_MAX, ARGON2_TIME_MIN,
     SALT_LEN,
 };
-use crate::{fill_random, hex, Error, Route, FORMAT};
+use crate::{hex, random_bytes, Error, Route, FORMAT};
 
 /// The format name every envelope carries, DK-15.
 pub const ENVELOPE_FORMAT: &str = "nightlatch-envelope/1";
@@ -415,8 +415,7 @@ pub fn store_id_shape_ok(store_id: &str) -> bool {
 /// the mode, belongs to the store layer and not to this function.
 pub fn seal(header: &Header, key: &StoreKey, plaintext: &[u8]) -> Result<String, Error> {
     let header_raw = header.render();
-    let mut nonce = [0u8; NONCE_LEN];
-    fill_random(&mut nonce)?;
+    let nonce = random_bytes::<NONCE_LEN>()?;
     let ciphertext = encrypt(key, &nonce, header_raw.as_bytes(), plaintext)?;
     Ok(format!(
         "{{\"ciphertext\":\"{}\",\"format\":\"{ENVELOPE_FORMAT}\",\"header\":{header_raw},\"nonce\":\"{}\"}}",

@@ -21,10 +21,6 @@
 
 [Install](#install) · [Quickstart](#quickstart) · [Architecture](#architecture) · [Live Demo](#live-demo) · [MCP and Plugins](#mcp-server-and-ai-client-plugins) · [Usage](#usage) · [Guides and examples](#guides-and-examples) · [Operator Guide](docs/GUIDE.md) · [Contributing](CONTRIBUTING.md) · [Contract](CONTRACT.md)
 
-<br/>
-
-![nightlatch overview](docs/assets/hero.svg)
-
 </div>
 
 ---
@@ -144,8 +140,6 @@ Prebuilt release tarballs, Windows zip archives, and `SHA256SUMS.txt` live on [t
   <img alt="nightlatch sealed envelope and custody isolation" src="docs/media/custody-envelope-dark.svg" width="100%">
 </picture>
 
-![nightlatch architecture](docs/assets/architecture.svg)
-
 Every `nightlatch-envelope/1` file stores its key custody route (`keychain` or `passphrase`), 32-byte random `store` identifier, and optional `Argon2id` parameters in a plaintext JSON header whose exact bytes authenticate the encrypted `XChaCha20-Poly1305` `nightlatch-state/1` ciphertext. Mutations acquire an exclusive `flock`, verify `0600` Unix permissions on existing files, write ciphertext to a temporary sibling file with `sync_all`, and atomically rename into place. Capability tokens never sit inside the vault file in plaintext. Only their `SHA-256` digests are stored.
 
 ## MCP Server and AI Client Plugins
@@ -227,8 +221,6 @@ nightlatch completions zsh > _nightlatch
   <source media="(prefers-color-scheme: light)" srcset="docs/media/safety-stack-light.svg">
   <img alt="nightlatch standalone defense stack" src="docs/media/safety-stack-dark.svg" width="100%">
 </picture>
-
-![nightlatch safety stack](docs/assets/safety-stack.svg)
 
 Nightlatch runs standalone with zero dependencies on sibling tools. In hosts combining the full four-tool suite, `arvin` tracks run liveness across `warn` to `kill` stages, `ironpost` filters proposed shell and file and network calls, `nightlatch` releases one short-TTL secret only to admitted invocations (and triggers `cutoff --run` on escalation), and `mayflybox` isolates child execution inside an ephemeral sandbox. See [Four-Tool Suite Composition](https://david-engelmann.github.io/mayflybox/suite-composition.html), [book/src/compose.md](book/src/compose.md), and [`examples/suite-composition/run.py`](https://github.com/david-engelmann/mayflybox/blob/main/examples/suite-composition/run.py) for the runnable end-to-end suite composition recipe.
 
